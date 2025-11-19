@@ -190,6 +190,14 @@ async function loadReports(status) {
       });
     }
 
+    // 체크박스 추가
+    container.querySelectorAll('.data-item').forEach((item) => {
+      const reportId = item.getAttribute('data-id');
+      if (reportId) {
+        addCheckboxToItem(item, reportId, 'reports');
+      }
+    });
+
     // 버튼 이벤트 리스너 추가
     setupActionListeners(container);
 
@@ -231,7 +239,7 @@ async function loadRemovedTimetables() {
             </div>
             <div class="item-meta">
               <span>📅 ${tt.weekStart} ~ ${tt.weekEnd}</span>
-              <span>👤 업로더: ${tt.uploadedBy.slice(0, 8)}...</span>
+              <span>👤 업로더: ${tt.uploadedBy ? tt.uploadedBy.slice(0, 8) + '...' : '알 수 없음'}</span>
               <span>👍 ${tt.likes}</span>
               <span>👎 ${tt.dislikes}</span>
             </div>
@@ -282,6 +290,14 @@ async function loadRemovedTimetables() {
       }
     });
 
+    // 체크박스 추가
+    container.querySelectorAll('.data-item').forEach((item) => {
+      const timetableId = item.getAttribute('data-id');
+      if (timetableId) {
+        addCheckboxToItem(item, timetableId, 'removed');
+      }
+    });
+
     // URL 편집 버튼 이벤트 리스너 추가
     setupUrlEditListeners(container);
 
@@ -323,7 +339,7 @@ async function loadHiddenTimetables() {
             </div>
             <div class="item-meta">
               <span>📅 ${tt.weekStart} ~ ${tt.weekEnd}</span>
-              <span>👤 업로더: ${tt.uploadedBy.slice(0, 8)}...</span>
+              <span>👤 업로더: ${tt.uploadedBy ? tt.uploadedBy.slice(0, 8) + '...' : '알 수 없음'}</span>
               <span>👍 ${tt.likes}</span>
               <span>👎 ${tt.dislikes}</span>
               <span style="color: #f44336;">점수: ${tt.score}</span>
@@ -375,6 +391,14 @@ async function loadHiddenTimetables() {
       }
     });
 
+    // 체크박스 추가
+    container.querySelectorAll('.data-item').forEach((item) => {
+      const timetableId = item.getAttribute('data-id');
+      if (timetableId) {
+        addCheckboxToItem(item, timetableId, 'hidden');
+      }
+    });
+
     // URL 편집 버튼 이벤트 리스너 추가
     setupUrlEditListeners(container);
 
@@ -416,7 +440,7 @@ async function loadAllTimetables(channelId = null) {
             </div>
             <div class="item-meta">
               <span>📅 ${tt.weekStart} ~ ${tt.weekEnd}</span>
-              <span>👤 업로더: ${tt.uploadedBy.slice(0, 8)}...</span>
+              <span>👤 업로더: ${tt.uploadedBy ? tt.uploadedBy.slice(0, 8) + '...' : '알 수 없음'}</span>
               <span>👍 ${tt.likes}</span>
               <span>👎 ${tt.dislikes}</span>
               <span>점수: ${tt.score}</span>
@@ -466,6 +490,14 @@ async function loadAllTimetables(channelId = null) {
       if (channelId && channelNameSpan) {
         const channelInfo = await getChannelInfo(channelId);
         channelNameSpan.textContent = `${channelInfo.name} (${channelId})`;
+      }
+    });
+
+    // 체크박스 추가
+    container.querySelectorAll('.data-item').forEach((item) => {
+      const timetableId = item.getAttribute('data-id');
+      if (timetableId) {
+        addCheckboxToItem(item, timetableId, 'all');
       }
     });
 
@@ -524,6 +556,54 @@ function setupEventListeners() {
       const channelId = e.target.value.trim();
       await loadAllTimetables(channelId || null);
     }
+  });
+
+  // 전체 선택 체크박스
+  document.getElementById('selectAllReports')?.addEventListener('change', () => {
+    toggleSelectAll('reports');
+  });
+  document.getElementById('selectAllRemoved')?.addEventListener('change', () => {
+    toggleSelectAll('removed');
+  });
+  document.getElementById('selectAllHidden')?.addEventListener('change', () => {
+    toggleSelectAll('hidden');
+  });
+  document.getElementById('selectAllAll')?.addEventListener('change', () => {
+    toggleSelectAll('all');
+  });
+
+  // 대량 작업 버튼
+  document.querySelectorAll('[data-bulk-action]').forEach(button => {
+    button.addEventListener('click', async (e) => {
+      const action = e.target.dataset.bulkAction;
+
+      switch(action) {
+        case 'approve-reports':
+          await bulkApproveReports();
+          break;
+        case 'reject-reports':
+          await bulkRejectReports();
+          break;
+        case 'restore-removed':
+          await bulkRestoreRemoved();
+          break;
+        case 'permanently-delete-bulk':
+          await bulkPermanentlyDelete();
+          break;
+        case 'unhide-bulk':
+          await bulkUnhide();
+          break;
+        case 'delete-hidden-bulk':
+          await bulkDeleteHidden();
+          break;
+        case 'delete-all-bulk':
+          await bulkDeleteAll();
+          break;
+        case 'hide-all-bulk':
+          await bulkHideAll();
+          break;
+      }
+    });
   });
 }
 
@@ -864,6 +944,374 @@ async function saveImageUrl(timetableId) {
     if (saveBtn) saveBtn.disabled = false;
     if (cancelBtn) cancelBtn.disabled = false;
   }
+}
+
+// ==================== 대량 관리 기능 ====================
+
+// 선택 상태 관리
+const bulkSelection = {
+  reports: new Set(),
+  removed: new Set(),
+  hidden: new Set(),
+  all: new Set()
+};
+
+// 체크박스를 항목에 추가하는 함수
+function addCheckboxToItem(item, id, tabType) {
+  // 이미 체크박스가 있으면 추가하지 않음
+  if (item.querySelector('.item-checkbox')) return;
+
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.className = 'item-checkbox';
+  checkbox.dataset.id = id;
+  checkbox.dataset.tab = tabType;
+
+  // 체크박스 상태 복원
+  checkbox.checked = bulkSelection[tabType].has(id);
+  if (checkbox.checked) {
+    item.classList.add('selected');
+  }
+
+  // 체크박스 이벤트
+  checkbox.addEventListener('change', (e) => {
+    e.stopPropagation();
+    handleCheckboxChange(id, tabType, checkbox.checked);
+  });
+
+  item.insertBefore(checkbox, item.firstChild);
+}
+
+// 체크박스 변경 처리
+function handleCheckboxChange(id, tabType, checked) {
+  if (checked) {
+    bulkSelection[tabType].add(id);
+  } else {
+    bulkSelection[tabType].delete(id);
+  }
+
+  // 항목 선택 스타일 업데이트
+  const item = document.querySelector(`[data-id="${id}"]`);
+  if (item) {
+    if (checked) {
+      item.classList.add('selected');
+    } else {
+      item.classList.remove('selected');
+    }
+  }
+
+  updateBulkActionsUI(tabType);
+}
+
+// 전체 선택 토글
+function toggleSelectAll(tabType) {
+  const selectAllCheckbox = document.getElementById(`selectAll${capitalize(tabType)}`);
+  const allCheckboxes = document.querySelectorAll(`.item-checkbox[data-tab="${tabType}"]`);
+
+  const shouldCheck = selectAllCheckbox.checked;
+
+  allCheckboxes.forEach(checkbox => {
+    checkbox.checked = shouldCheck;
+    const id = checkbox.dataset.id;
+
+    if (shouldCheck) {
+      bulkSelection[tabType].add(id);
+      checkbox.closest('.data-item').classList.add('selected');
+    } else {
+      bulkSelection[tabType].delete(id);
+      checkbox.closest('.data-item').classList.remove('selected');
+    }
+  });
+
+  updateBulkActionsUI(tabType);
+}
+
+// UI 업데이트 (선택 개수, 툴바 표시 등)
+function updateBulkActionsUI(tabType) {
+  const count = bulkSelection[tabType].size;
+  const countElement = document.getElementById(`selectedCount${capitalize(tabType)}`);
+  const bulkActionsElement = document.getElementById(`bulkActions${capitalize(tabType)}`);
+
+  if (countElement) {
+    countElement.textContent = count;
+  }
+
+  if (bulkActionsElement) {
+    bulkActionsElement.style.display = count > 0 ? 'flex' : 'none';
+  }
+
+  // 전체 선택 체크박스 상태 업데이트
+  const selectAllCheckbox = document.getElementById(`selectAll${capitalize(tabType)}`);
+  const allCheckboxes = document.querySelectorAll(`.item-checkbox[data-tab="${tabType}"]`);
+
+  if (selectAllCheckbox && allCheckboxes.length > 0) {
+    const allChecked = Array.from(allCheckboxes).every(cb => cb.checked);
+    const someChecked = Array.from(allCheckboxes).some(cb => cb.checked);
+
+    selectAllCheckbox.checked = allChecked;
+    selectAllCheckbox.indeterminate = someChecked && !allChecked;
+  }
+}
+
+// 문자열 첫 글자 대문자화
+function capitalize(str) {
+  const map = {
+    'reports': 'Reports',
+    'removed': 'Removed',
+    'hidden': 'Hidden',
+    'all': 'All'
+  };
+  return map[str] || str;
+}
+
+// 선택 초기화
+function clearSelection(tabType) {
+  bulkSelection[tabType].clear();
+  const checkboxes = document.querySelectorAll(`.item-checkbox[data-tab="${tabType}"]`);
+  checkboxes.forEach(cb => {
+    cb.checked = false;
+    cb.closest('.data-item')?.classList.remove('selected');
+  });
+  updateBulkActionsUI(tabType);
+}
+
+// ==================== 대량 작업 함수 ====================
+
+// 신고 대량 승인
+async function bulkApproveReports() {
+  const ids = Array.from(bulkSelection.reports);
+  if (ids.length === 0) {
+    alert('승인할 신고를 선택해주세요.');
+    return;
+  }
+
+  if (!confirm(`${ids.length}개의 신고를 승인하고 시간표를 삭제하시겠습니까?`)) return;
+
+  let successCount = 0;
+  let failCount = 0;
+
+  for (const reportId of ids) {
+    try {
+      // 신고 데이터에서 timetableId 찾기
+      const reportDoc = await db.collection('reports').doc(reportId).get();
+      if (reportDoc.exists) {
+        const timetableId = reportDoc.data().tid;
+        await approveReportAdmin(reportId, timetableId);
+        successCount++;
+      }
+    } catch (error) {
+      console.error(`신고 승인 실패 (${reportId}):`, error);
+      failCount++;
+    }
+  }
+
+  alert(`✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개`);
+  clearSelection('reports');
+  await loadReports(currentReportStatus);
+  await loadDashboard();
+}
+
+// 신고 대량 거부
+async function bulkRejectReports() {
+  const ids = Array.from(bulkSelection.reports);
+  if (ids.length === 0) {
+    alert('거부할 신고를 선택해주세요.');
+    return;
+  }
+
+  if (!confirm(`${ids.length}개의 신고를 거부하시겠습니까?`)) return;
+
+  let successCount = 0;
+  let failCount = 0;
+
+  for (const reportId of ids) {
+    try {
+      await rejectReportAdmin(reportId);
+      successCount++;
+    } catch (error) {
+      console.error(`신고 거부 실패 (${reportId}):`, error);
+      failCount++;
+    }
+  }
+
+  alert(`✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개`);
+  clearSelection('reports');
+  await loadReports(currentReportStatus);
+  await loadDashboard();
+}
+
+// 삭제된 시간표 대량 복구
+async function bulkRestoreRemoved() {
+  const ids = Array.from(bulkSelection.removed);
+  if (ids.length === 0) {
+    alert('복구할 시간표를 선택해주세요.');
+    return;
+  }
+
+  if (!confirm(`${ids.length}개의 시간표를 복구하시겠습니까?\n\n복구 시 업로더 ID가 관리자 ID로 변경됩니다.`)) return;
+
+  let successCount = 0;
+  let failCount = 0;
+
+  for (const timetableId of ids) {
+    try {
+      await restoreTimetableAdmin(timetableId);
+      successCount++;
+    } catch (error) {
+      console.error(`시간표 복구 실패 (${timetableId}):`, error);
+      failCount++;
+    }
+  }
+
+  alert(`✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개`);
+  clearSelection('removed');
+  await loadRemovedTimetables();
+  await loadDashboard();
+}
+
+// 삭제된 시간표 대량 영구 삭제
+async function bulkPermanentlyDelete() {
+  const ids = Array.from(bulkSelection.removed);
+  if (ids.length === 0) {
+    alert('영구 삭제할 시간표를 선택해주세요.');
+    return;
+  }
+
+  if (!confirm(`⚠️ 경고: ${ids.length}개의 시간표를 영구적으로 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다!`)) return;
+
+  let successCount = 0;
+  let failCount = 0;
+
+  for (const timetableId of ids) {
+    try {
+      await permanentlyDeleteTimetableAdmin(timetableId);
+      successCount++;
+    } catch (error) {
+      console.error(`영구 삭제 실패 (${timetableId}):`, error);
+      failCount++;
+    }
+  }
+
+  alert(`✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개`);
+  clearSelection('removed');
+  await loadRemovedTimetables();
+  await loadDashboard();
+}
+
+// 숨겨진 시간표 대량 숨김 해제
+async function bulkUnhide() {
+  const ids = Array.from(bulkSelection.hidden);
+  if (ids.length === 0) {
+    alert('숨김 해제할 시간표를 선택해주세요.');
+    return;
+  }
+
+  if (!confirm(`${ids.length}개의 시간표 숨김을 해제하시겠습니까?`)) return;
+
+  let successCount = 0;
+  let failCount = 0;
+
+  for (const timetableId of ids) {
+    try {
+      await unhideTimetableAdmin(timetableId);
+      successCount++;
+    } catch (error) {
+      console.error(`숨김 해제 실패 (${timetableId}):`, error);
+      failCount++;
+    }
+  }
+
+  alert(`✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개`);
+  clearSelection('hidden');
+  await loadHiddenTimetables();
+  await loadDashboard();
+}
+
+// 숨겨진 시간표 대량 삭제
+async function bulkDeleteHidden() {
+  const ids = Array.from(bulkSelection.hidden);
+  if (ids.length === 0) {
+    alert('삭제할 시간표를 선택해주세요.');
+    return;
+  }
+
+  if (!confirm(`${ids.length}개의 시간표를 삭제하시겠습니까?`)) return;
+
+  let successCount = 0;
+  let failCount = 0;
+
+  for (const timetableId of ids) {
+    try {
+      await deleteTimetableAdmin(timetableId);
+      successCount++;
+    } catch (error) {
+      console.error(`시간표 삭제 실패 (${timetableId}):`, error);
+      failCount++;
+    }
+  }
+
+  alert(`✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개`);
+  clearSelection('hidden');
+  await loadHiddenTimetables();
+  await loadDashboard();
+}
+
+// 전체 시간표 대량 삭제
+async function bulkDeleteAll() {
+  const ids = Array.from(bulkSelection.all);
+  if (ids.length === 0) {
+    alert('삭제할 시간표를 선택해주세요.');
+    return;
+  }
+
+  if (!confirm(`${ids.length}개의 시간표를 삭제하시겠습니까?`)) return;
+
+  let successCount = 0;
+  let failCount = 0;
+
+  for (const timetableId of ids) {
+    try {
+      await deleteTimetableAdmin(timetableId);
+      successCount++;
+    } catch (error) {
+      console.error(`시간표 삭제 실패 (${timetableId}):`, error);
+      failCount++;
+    }
+  }
+
+  alert(`✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개`);
+  clearSelection('all');
+  await loadAllTimetables();
+  await loadDashboard();
+}
+
+// 전체 시간표 대량 숨기기
+async function bulkHideAll() {
+  const ids = Array.from(bulkSelection.all);
+  if (ids.length === 0) {
+    alert('숨길 시간표를 선택해주세요.');
+    return;
+  }
+
+  if (!confirm(`${ids.length}개의 시간표를 숨기시겠습니까?`)) return;
+
+  let successCount = 0;
+  let failCount = 0;
+
+  for (const timetableId of ids) {
+    try {
+      await db.collection('timetables').doc(timetableId).update({ h: true });
+      successCount++;
+    } catch (error) {
+      console.error(`시간표 숨기기 실패 (${timetableId}):`, error);
+      failCount++;
+    }
+  }
+
+  alert(`✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개`);
+  clearSelection('all');
+  await loadAllTimetables();
+  await loadDashboard();
 }
 
 console.log('✅ Admin script loaded');

@@ -135,7 +135,9 @@ function displayTimetable(index) {
   updateVoteButtons(userVote);
 
   // 업로더 정보 (계정 ID 표시)
-  document.getElementById('uploaderInfo').textContent = `업로더: ${timetable.uploadedBy.slice(0, 8)}...`;
+  const uploaderId = timetable.uploadedBy || '알 수 없음';
+  const uploaderDisplay = uploaderId.length > 12 ? `${uploaderId.slice(0, 8)}...` : uploaderId;
+  document.getElementById('uploaderInfo').textContent = `업로더: ${uploaderDisplay}`;
 
   // 삭제 버튼 표시 (자신이 등록한 것만)
   const deleteBtn = document.getElementById('deleteBtn');

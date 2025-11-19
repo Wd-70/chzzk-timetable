@@ -47,6 +47,23 @@ function getChannelName() {
 }
 
 /**
+ * 날짜/시간 포맷팅
+ */
+function formatDateTime() {
+  const now = new Date();
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const date = String(now.getDate()).padStart(2, '0');
+  const dayName = days[now.getDay()];
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const seconds = String(now.getSeconds()).padStart(2, '0');
+
+  return `${year}-${month}-${date} (${dayName}) ${hours}:${minutes}:${seconds}`;
+}
+
+/**
  * 이미지 모달 생성 및 표시
  */
 function showImageModal(imageUrl) {
@@ -61,6 +78,7 @@ function showImageModal(imageUrl) {
   modal.id = 'chzzk-timetable-image-modal';
   modal.innerHTML = `
     <div class="chzzk-modal-overlay"></div>
+    <div class="chzzk-modal-datetime">${formatDateTime()}</div>
     <div class="chzzk-modal-content">
       <button class="chzzk-modal-close">&times;</button>
       <img src="${imageUrl}" alt="시간표 확대" class="chzzk-modal-image">
@@ -69,8 +87,15 @@ function showImageModal(imageUrl) {
 
   document.body.appendChild(modal);
 
+  // 날짜/시간 업데이트 (1초마다)
+  const datetimeElement = modal.querySelector('.chzzk-modal-datetime');
+  const updateInterval = setInterval(() => {
+    datetimeElement.textContent = formatDateTime();
+  }, 1000);
+
   // 닫기 이벤트
   const closeModal = () => {
+    clearInterval(updateInterval); // 타이머 정리
     modal.remove();
   };
 

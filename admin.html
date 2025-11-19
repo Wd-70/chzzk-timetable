@@ -92,6 +92,20 @@
               <input type="radio" name="reportStatus" value="r" /> 거부됨
             </label>
           </div>
+
+          <!-- 대량 작업 툴바 -->
+          <div class="bulk-actions" id="bulkActionsReports" style="display: none;">
+            <label class="select-all-label">
+              <input type="checkbox" id="selectAllReports" />
+              <span>전체 선택</span>
+            </label>
+            <span class="selected-count">선택됨: <strong id="selectedCountReports">0</strong>개</span>
+            <div class="bulk-buttons">
+              <button class="btn btn-approve" data-bulk-action="approve-reports">✅ 승인</button>
+              <button class="btn btn-reject" data-bulk-action="reject-reports">❌ 거부</button>
+            </div>
+          </div>
+
           <div id="reportsList" class="data-list">
             <div class="loading">신고 목록을 불러오는 중...</div>
           </div>
@@ -100,6 +114,20 @@
         <!-- 삭제된 시간표 탭 -->
         <div id="tab-removed" class="tab-pane">
           <h2>🗑️ 삭제된 시간표</h2>
+
+          <!-- 대량 작업 툴바 -->
+          <div class="bulk-actions" id="bulkActionsRemoved" style="display: none;">
+            <label class="select-all-label">
+              <input type="checkbox" id="selectAllRemoved" />
+              <span>전체 선택</span>
+            </label>
+            <span class="selected-count">선택됨: <strong id="selectedCountRemoved">0</strong>개</span>
+            <div class="bulk-buttons">
+              <button class="btn btn-restore" data-bulk-action="restore-removed">♻️ 복구</button>
+              <button class="btn btn-delete" data-bulk-action="permanently-delete-bulk">🗑️ 영구 삭제</button>
+            </div>
+          </div>
+
           <div id="removedList" class="data-list">
             <div class="loading">삭제된 시간표를 불러오는 중...</div>
           </div>
@@ -108,6 +136,20 @@
         <!-- 숨겨진 시간표 탭 -->
         <div id="tab-hidden" class="tab-pane">
           <h2>👁️ 숨겨진 시간표</h2>
+
+          <!-- 대량 작업 툴바 -->
+          <div class="bulk-actions" id="bulkActionsHidden" style="display: none;">
+            <label class="select-all-label">
+              <input type="checkbox" id="selectAllHidden" />
+              <span>전체 선택</span>
+            </label>
+            <span class="selected-count">선택됨: <strong id="selectedCountHidden">0</strong>개</span>
+            <div class="bulk-buttons">
+              <button class="btn btn-restore" data-bulk-action="unhide-bulk">👁️ 숨김 해제</button>
+              <button class="btn btn-delete" data-bulk-action="delete-hidden-bulk">🗑️ 삭제</button>
+            </div>
+          </div>
+
           <div id="hiddenList" class="data-list">
             <div class="loading">숨겨진 시간표를 불러오는 중...</div>
           </div>
@@ -126,6 +168,20 @@
             <button id="searchBtn" class="btn btn-approve" style="margin-left: 10px;">🔍 검색</button>
             <button id="clearFilterBtn" class="btn btn-view" style="margin-left: 5px;">✖️ 초기화</button>
           </div>
+
+          <!-- 대량 작업 툴바 -->
+          <div class="bulk-actions" id="bulkActionsAll" style="display: none;">
+            <label class="select-all-label">
+              <input type="checkbox" id="selectAllAll" />
+              <span>전체 선택</span>
+            </label>
+            <span class="selected-count">선택됨: <strong id="selectedCountAll">0</strong>개</span>
+            <div class="bulk-buttons">
+              <button class="btn btn-delete" data-bulk-action="delete-all-bulk">🗑️ 삭제</button>
+              <button class="btn btn-view" data-bulk-action="hide-all-bulk">👁️ 숨기기</button>
+            </div>
+          </div>
+
           <div id="allTimetablesList" class="data-list">
             <div class="loading">전체 시간표를 불러오는 중...</div>
           </div>
