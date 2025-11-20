@@ -124,26 +124,9 @@ function showImageModal(imageUrl) {
   }, 1000);
 
   // 날짜/시간 위젯 토글 기능
-  let isMinimized = false;
   datetimeElement.addEventListener('click', (e) => {
     e.stopPropagation(); // 오버레이 클릭 이벤트 방지
-    isMinimized = !isMinimized;
-
-    if (isMinimized) {
-      // 축소: 텍스트 먼저 숨기고 → 크기 축소
-      datetimeText.style.opacity = '0';
-      setTimeout(() => {
-        datetimeElement.classList.add('minimized');
-      }, 200);
-    } else {
-      // 확장: 크기 먼저 키우고 → 텍스트 표시
-      datetimeElement.classList.remove('minimized');
-      datetimeText.textContent = formatDateTime();
-      datetimeText.style.opacity = '0';
-      setTimeout(() => {
-        datetimeText.style.opacity = '1';
-      }, 200);
-    }
+    datetimeElement.classList.toggle('minimized');
   });
 
   // 닫기 이벤트
