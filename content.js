@@ -78,7 +78,14 @@ function showImageModal(imageUrl) {
   modal.id = 'chzzk-timetable-image-modal';
   modal.innerHTML = `
     <div class="chzzk-modal-overlay"></div>
-    <div class="chzzk-modal-datetime">${formatDateTime()}</div>
+    <div class="chzzk-modal-datetime">
+      <span class="datetime-text">${formatDateTime()}</span>
+      <div class="clock-face">
+        <div class="clock-hour-hand"></div>
+        <div class="clock-minute-hand"></div>
+        <div class="clock-center"></div>
+      </div>
+    </div>
     <div class="chzzk-modal-content">
       <button class="chzzk-modal-close">&times;</button>
       <img src="${imageUrl}" alt="시간표 확대" class="chzzk-modal-image">
@@ -87,11 +94,57 @@ function showImageModal(imageUrl) {
 
   document.body.appendChild(modal);
 
+  // 시계 바늘 업데이트 함수
+  function updateClock() {
+    const now = new Date();
+    const hours = now.getHours() % 12;
+    const minutes = now.getMinutes();
+    const seconds = now.getSeconds();
+
+    const hourAngle = (hours * 30) + (minutes * 0.5); // 시침: 30도/시간 + 0.5도/분
+    const minuteAngle = (minutes * 6) + (seconds * 0.1); // 분침: 6도/분 + 0.1도/초
+
+    const hourHand = modal.querySelector('.clock-hour-hand');
+    const minuteHand = modal.querySelector('.clock-minute-hand');
+
+    if (hourHand) hourHand.style.transform = `translateX(-50%) rotate(${hourAngle}deg)`;
+    if (minuteHand) minuteHand.style.transform = `translateX(-50%) rotate(${minuteAngle}deg)`;
+  }
+
   // 날짜/시간 업데이트 (1초마다)
   const datetimeElement = modal.querySelector('.chzzk-modal-datetime');
+  const datetimeText = modal.querySelector('.datetime-text');
+  updateClock(); // 초기 시계 설정
+
   const updateInterval = setInterval(() => {
-    datetimeElement.textContent = formatDateTime();
+    if (!datetimeElement.classList.contains('minimized')) {
+      datetimeText.textContent = formatDateTime();
+    }
+    updateClock(); // 시계는 항상 업데이트
   }, 1000);
+
+  // 날짜/시간 위젯 토글 기능
+  let isMinimized = false;
+  datetimeElement.addEventListener('click', (e) => {
+    e.stopPropagation(); // 오버레이 클릭 이벤트 방지
+    isMinimized = !isMinimized;
+
+    if (isMinimized) {
+      // 축소: 텍스트 먼저 숨기고 → 크기 축소
+      datetimeText.style.opacity = '0';
+      setTimeout(() => {
+        datetimeElement.classList.add('minimized');
+      }, 200);
+    } else {
+      // 확장: 크기 먼저 키우고 → 텍스트 표시
+      datetimeElement.classList.remove('minimized');
+      datetimeText.textContent = formatDateTime();
+      datetimeText.style.opacity = '0';
+      setTimeout(() => {
+        datetimeText.style.opacity = '1';
+      }, 200);
+    }
+  });
 
   // 닫기 이벤트
   const closeModal = () => {
