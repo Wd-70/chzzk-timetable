@@ -603,4 +603,132 @@ async function updateTimetableImageUrl(timetableId, newImageUrl) {
   await chrome.storage.local.clear();
 }
 
+/**
+ * 시간표 조회수 증가
+ * @param {string} timetableId
+ * @returns {Promise<void>}
+ */
+async function incrementViewCount(timetableId) {
+  // 로컬 스토리지에서 마지막 조회 시간 확인
+  const viewKey = `view_${timetableId}`;
+  const lastView = localStorage.getItem(viewKey);
+  const now = Date.now();
+
+  // 10분(600,000ms) 이내에 조회한 적이 있으면 조회수 증가 안 함
+  if (lastView && (now - parseInt(lastView)) < 600000) {
+    console.log('⏱️ 10분 이내 중복 조회 - 조회수 증가 안 함');
+    return;
+  }
+
+  try {
+    // Firestore에서 조회수 증가
+    await db.collection('timetables').doc(timetableId).update({
+      vc: firebase.firestore.FieldValue.increment(1)
+    });
+
+    // 로컬 스토리지에 조회 시간 저장
+    localStorage.setItem(viewKey, now.toString());
+
+    console.log('👁️ 조회수 증가:', timetableId);
+  } catch (error) {
+    console.error('❌ 조회수 증가 실패:', error);
+  }
+}
+
+// ============================================================
+// 스트리머 그룹 관리
+// ============================================================
+
+/**
+ * 모든 스트리머 그룹 가져오기
+ * @returns {Promise<Array>} 그룹 목록
+ */
+async function getStreamerGroups() {
+  try {
+    const snapshot = await db.collection('streamerGroups').get();
+    return snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+  } catch (error) {
+    console.error('❌ 그룹 목록 가져오기 실패:', error);
+    return [];
+  }
+}
+
+/**
+ * 특정 채널이 속한 그룹 찾기
+ * @param {string} channelId - 채널 ID
+ * @returns {Promise<Object|null>} 그룹 정보 또는 null
+ */
+async function getGroupForChannel(channelId) {
+  try {
+    const groups = await getStreamerGroups();
+    const group = groups.find(g => g.channelIds && g.channelIds.includes(channelId));
+    return group || null;
+  } catch (error) {
+    console.error('❌ 채널 그룹 찾기 실패:', error);
+    return null;
+  }
+}
+
+/**
+ * 스트리머 그룹 추가
+ * @param {string} name - 그룹 이름
+ * @param {Array<string>} channelIds - 채널 ID 목록
+ * @returns {Promise<string|null>} 생성된 그룹 ID 또는 null
+ */
+async function addStreamerGroup(name, channelIds) {
+  try {
+    const docRef = await db.collection('streamerGroups').add({
+      name: name,
+      channelIds: channelIds,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    console.log('✅ 그룹 추가 성공:', docRef.id);
+    return docRef.id;
+  } catch (error) {
+    console.error('❌ 그룹 추가 실패:', error);
+    return null;
+  }
+}
+
+/**
+ * 스트리머 그룹 수정
+ * @param {string} groupId - 그룹 ID
+ * @param {string} name - 그룹 이름
+ * @param {Array<string>} channelIds - 채널 ID 목록
+ * @returns {Promise<boolean>} 성공 여부
+ */
+async function updateStreamerGroup(groupId, name, channelIds) {
+  try {
+    await db.collection('streamerGroups').doc(groupId).update({
+      name: name,
+      channelIds: channelIds,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    console.log('✅ 그룹 수정 성공:', groupId);
+    return true;
+  } catch (error) {
+    console.error('❌ 그룹 수정 실패:', error);
+    return false;
+  }
+}
+
+/**
+ * 스트리머 그룹 삭제
+ * @param {string} groupId - 그룹 ID
+ * @returns {Promise<boolean>} 성공 여부
+ */
+async function deleteStreamerGroup(groupId) {
+  try {
+    await db.collection('streamerGroups').doc(groupId).delete();
+    console.log('✅ 그룹 삭제 성공:', groupId);
+    return true;
+  } catch (error) {
+    console.error('❌ 그룹 삭제 실패:', error);
+    return false;
+  }
+}
+
 console.log('✅ Firebase Service loaded');

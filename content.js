@@ -47,7 +47,7 @@ function getChannelName() {
 }
 
 /**
- * 날짜/시간 포맷팅
+ * 날짜/시간 포맷팅 (확장 상태용)
  */
 function formatDateTime() {
   const now = new Date();
@@ -64,6 +64,29 @@ function formatDateTime() {
 }
 
 /**
+ * 요일 (한자) 가져오기
+ */
+function getDayNameChinese() {
+  const days = ['日', '月', '火', '水', '木', '金', '土'];
+  return days[new Date().getDay()];
+}
+
+/**
+ * 요일 아이콘 가져오기 (한자)
+ */
+function getDayIcon() {
+  const icons = ['日', '月', '火', '水', '木', '金', '土'];
+  return icons[new Date().getDay()];
+}
+
+/**
+ * 일요일 여부 확인
+ */
+function isSunday() {
+  return new Date().getDay() === 0; // 일요일(0)만
+}
+
+/**
  * 이미지 모달 생성 및 표시
  */
 function showImageModal(imageUrl) {
@@ -76,15 +99,15 @@ function showImageModal(imageUrl) {
   // 모달 생성
   const modal = document.createElement('div');
   modal.id = 'chzzk-timetable-image-modal';
+
+  const dayIcon = getDayIcon();
+  const sundayClass = isSunday() ? 'sunday' : '';
+
   modal.innerHTML = `
     <div class="chzzk-modal-overlay"></div>
     <div class="chzzk-modal-datetime">
       <span class="datetime-text">${formatDateTime()}</span>
-      <div class="clock-face">
-        <div class="clock-hour-hand"></div>
-        <div class="clock-minute-hand"></div>
-        <div class="clock-center"></div>
-      </div>
+      <div class="day-badge ${sundayClass}">${dayIcon}</div>
     </div>
     <div class="chzzk-modal-content">
       <button class="chzzk-modal-close">&times;</button>
@@ -94,34 +117,25 @@ function showImageModal(imageUrl) {
 
   document.body.appendChild(modal);
 
-  // 시계 바늘 업데이트 함수
-  function updateClock() {
-    const now = new Date();
-    const hours = now.getHours() % 12;
-    const minutes = now.getMinutes();
-    const seconds = now.getSeconds();
-
-    const hourAngle = (hours * 30) + (minutes * 0.5); // 시침: 30도/시간 + 0.5도/분
-    const minuteAngle = (minutes * 6) + (seconds * 0.1); // 분침: 6도/분 + 0.1도/초
-
-    const hourHand = modal.querySelector('.clock-hour-hand');
-    const minuteHand = modal.querySelector('.clock-minute-hand');
-
-    if (hourHand) hourHand.style.transform = `translateX(-50%) rotate(${hourAngle}deg)`;
-    if (minuteHand) minuteHand.style.transform = `translateX(-50%) rotate(${minuteAngle}deg)`;
-  }
-
-  // 날짜/시간 업데이트 (1초마다)
+  // 날짜/시간 업데이트
   const datetimeElement = modal.querySelector('.chzzk-modal-datetime');
   const datetimeText = modal.querySelector('.datetime-text');
-  updateClock(); // 초기 시계 설정
+  const dayBadge = modal.querySelector('.day-badge');
 
   const updateInterval = setInterval(() => {
+    // 확장 상태일 때는 시간 업데이트 (1초마다)
     if (!datetimeElement.classList.contains('minimized')) {
       datetimeText.textContent = formatDateTime();
     }
-    updateClock(); // 시계는 항상 업데이트
-  }, 1000);
+
+    // 날짜가 바뀌면 요일 아이콘 업데이트
+    const newDayIcon = getDayIcon();
+    if (dayBadge.textContent !== newDayIcon) {
+      const newSundayClass = isSunday() ? 'sunday' : '';
+      dayBadge.textContent = newDayIcon;
+      dayBadge.className = `day-badge ${newSundayClass}`;
+    }
+  }, 1000); // 1초마다 업데이트
 
   // 날짜/시간 위젯 토글 기능
   datetimeElement.addEventListener('click', (e) => {

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)
+![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 **치지직 스트리머의 방송 시간표를 커뮤니티와 함께 공유하고 확인하는 Chrome 확장 프로그램**
@@ -76,7 +76,9 @@
 ### 1️⃣ 시간표 확인하기
 
 1. 치지직 스트리머 페이지로 이동합니다
-   (예: `https://chzzk.naver.com/live/xxxxx`)
+   - 채널 페이지: `https://chzzk.naver.com/xxxxx`
+   - 라이브 페이지: `https://chzzk.naver.com/live/xxxxx`
+   - 두 페이지 모두 지원됩니다!
 
 2. 브라우저 확장 프로그램 아이콘을 클릭합니다
 
@@ -221,6 +223,19 @@ git clone https://github.com/Wd-70/chzzk-timetable.git
 ---
 
 ## 📝 변경 이력
+
+### v1.2.0 (2025-11-22)
+- ✨ 전체화면 시간표에 날짜/시간 위젯 추가
+- 🔄 클릭으로 확장/축소 가능한 토글 기능
+- 📅 한자 요일 표시 (日月火水木金土)
+- 🔴 일요일 빨간색 강조
+- 🎨 부드러운 애니메이션 효과
+- 📏 위젯 크기 최적화
+
+### v1.1.0 (2025-03-20)
+- 🔐 UID 해시 시스템 제거
+- ✨ 계정 ID 모달 추가
+- 🎨 UI/UX 개선
 
 ### v1.0.0 (2025-03-16)
 - 🎉 첫 공개 릴리스

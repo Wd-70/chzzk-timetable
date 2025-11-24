@@ -97,6 +97,9 @@ async function loadTabContent(tab) {
     case 'all':
       await loadAllTimetables();
       break;
+    case 'groups':
+      await loadGroups();
+      break;
   }
 }
 
@@ -242,6 +245,7 @@ async function loadRemovedTimetables() {
               <span>👤 업로더: ${tt.uploadedBy ? tt.uploadedBy.slice(0, 8) + '...' : '알 수 없음'}</span>
               <span>👍 ${tt.likes}</span>
               <span>👎 ${tt.dislikes}</span>
+              <span>👁️ ${tt.viewCount || 0}</span>
             </div>
           </div>
           <div class="item-actions">
@@ -342,6 +346,7 @@ async function loadHiddenTimetables() {
               <span>👤 업로더: ${tt.uploadedBy ? tt.uploadedBy.slice(0, 8) + '...' : '알 수 없음'}</span>
               <span>👍 ${tt.likes}</span>
               <span>👎 ${tt.dislikes}</span>
+              <span>👁️ ${tt.viewCount || 0}</span>
               <span style="color: #f44336;">점수: ${tt.score}</span>
             </div>
           </div>
@@ -413,13 +418,58 @@ async function loadHiddenTimetables() {
   }
 }
 
+// 시간표 정렬
+function sortTimetables(timetables, sortBy) {
+  const sorted = [...timetables];
+
+  switch (sortBy) {
+    case 'date-desc':
+      return sorted.sort((a, b) => b.uploadedAt - a.uploadedAt);
+    case 'date-asc':
+      return sorted.sort((a, b) => a.uploadedAt - b.uploadedAt);
+    case 'score-desc':
+      return sorted.sort((a, b) => b.score - a.score);
+    case 'score-asc':
+      return sorted.sort((a, b) => a.score - b.score);
+    case 'likes-desc':
+      return sorted.sort((a, b) => b.likes - a.likes);
+    case 'likes-asc':
+      return sorted.sort((a, b) => a.likes - b.likes);
+    case 'views-desc':
+      return sorted.sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0));
+    case 'views-asc':
+      return sorted.sort((a, b) => (a.viewCount || 0) - (b.viewCount || 0));
+    case 'week-desc':
+      return sorted.sort((a, b) => b.weekStartCompact.localeCompare(a.weekStartCompact));
+    case 'week-asc':
+      return sorted.sort((a, b) => a.weekStartCompact.localeCompare(b.weekStartCompact));
+    default:
+      return sorted;
+  }
+}
+
+// 전체 시간표 캐시
+let cachedAllTimetables = null;
+let cachedChannelId = null;
+
 // 전체 시간표 로드
-async function loadAllTimetables(channelId = null) {
+async function loadAllTimetables(channelId = null, sortBy = 'date-desc', skipFetch = false) {
   const container = document.getElementById('allTimetablesList');
-  container.innerHTML = '<div class="loading">전체 시간표를 불러오는 중...</div>';
+
+  let timetables;
 
   try {
-    const timetables = await getAllTimetables(channelId, 100);
+    // 정렬만 변경하는 경우 (캐시된 데이터 사용)
+    if (skipFetch && cachedAllTimetables !== null && cachedChannelId === channelId) {
+      console.log('📦 캐시된 데이터 재정렬');
+      timetables = cachedAllTimetables;
+    } else {
+      // 새로운 데이터 가져오기
+      container.innerHTML = '<div class="loading">전체 시간표를 불러오는 중...</div>';
+      timetables = await getAllTimetables(channelId, 100);
+      cachedAllTimetables = timetables;
+      cachedChannelId = channelId;
+    }
 
     if (timetables.length === 0) {
       container.innerHTML = `
@@ -430,6 +480,9 @@ async function loadAllTimetables(channelId = null) {
       `;
       return;
     }
+
+    // 정렬
+    timetables = sortTimetables(timetables, sortBy);
 
     container.innerHTML = timetables.map(tt => `
       <div class="data-item" data-id="${tt.id}" data-channel-id="${tt.channelId}">
@@ -443,6 +496,7 @@ async function loadAllTimetables(channelId = null) {
               <span>👤 업로더: ${tt.uploadedBy ? tt.uploadedBy.slice(0, 8) + '...' : '알 수 없음'}</span>
               <span>👍 ${tt.likes}</span>
               <span>👎 ${tt.dislikes}</span>
+              <span>👁️ ${tt.viewCount || 0}</span>
               <span>점수: ${tt.score}</span>
               <span>⏰ ${getRelativeTime(tt.uploadedAt)}</span>
             </div>
@@ -538,23 +592,49 @@ function setupEventListeners() {
     await loadTabContent(currentTab);
   });
 
+  // 정렬 키 생성 (필드 + 순서)
+  function getSortKey() {
+    const field = document.getElementById('sortSelect').value;
+    const order = document.getElementById('sortOrderBtn').dataset.order;
+    return `${field}-${order}`;
+  }
+
   // 전체 시간표 검색
   document.getElementById('searchBtn').addEventListener('click', async () => {
     const channelId = document.getElementById('channelFilter').value.trim();
-    await loadAllTimetables(channelId || null);
+    await loadAllTimetables(channelId || null, getSortKey());
   });
 
   // 필터 초기화
   document.getElementById('clearFilterBtn').addEventListener('click', async () => {
     document.getElementById('channelFilter').value = '';
-    await loadAllTimetables();
+    await loadAllTimetables(null, getSortKey());
+  });
+
+  // 정렬 기준 변경
+  document.getElementById('sortSelect').addEventListener('change', async () => {
+    const channelId = document.getElementById('channelFilter').value.trim();
+    await loadAllTimetables(channelId || null, getSortKey(), true); // 정렬만 변경 (skipFetch=true)
+  });
+
+  // 정렬 순서 토글
+  document.getElementById('sortOrderBtn').addEventListener('click', async () => {
+    const btn = document.getElementById('sortOrderBtn');
+    const currentOrder = btn.dataset.order;
+    const newOrder = currentOrder === 'desc' ? 'asc' : 'desc';
+    btn.dataset.order = newOrder;
+    btn.textContent = newOrder === 'desc' ? '⬇️' : '⬆️';
+    btn.title = newOrder === 'desc' ? '내림차순 (높은 값 우선)' : '오름차순 (낮은 값 우선)';
+
+    const channelId = document.getElementById('channelFilter').value.trim();
+    await loadAllTimetables(channelId || null, getSortKey(), true); // 정렬만 변경 (skipFetch=true)
   });
 
   // Enter 키로 검색
   document.getElementById('channelFilter').addEventListener('keypress', async (e) => {
     if (e.key === 'Enter') {
       const channelId = e.target.value.trim();
-      await loadAllTimetables(channelId || null);
+      await loadAllTimetables(channelId || null, getSortKey());
     }
   });
 
@@ -1313,5 +1393,194 @@ async function bulkHideAll() {
   await loadAllTimetables();
   await loadDashboard();
 }
+
+// ============================================================
+// 그룹 관리
+// ============================================================
+
+/**
+ * 그룹 목록 로드 및 렌더링
+ */
+async function loadGroups() {
+  const container = document.getElementById('groupsList');
+  container.innerHTML = '<div class="loading">그룹 목록을 불러오는 중...</div>';
+
+  try {
+    const groups = await getStreamerGroups();
+
+    if (groups.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">📋</div>
+          <p>등록된 그룹이 없습니다.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = groups.map(group => {
+      const channelCount = group.channelIds ? group.channelIds.length : 0;
+      const channelBadges = group.channelIds
+        ? group.channelIds.map(id => `<span class="channel-badge">${id}</span>`).join('')
+        : '<span style="color: #666;">없음</span>';
+
+      return `
+        <div class="data-item group-item" data-group-id="${group.id}">
+          <div class="item-header">
+            <div class="item-info">
+              <div class="item-title" style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 18px; font-weight: bold;">👥 ${group.name || '이름 없는 그룹'}</span>
+                <span style="background: #2a2a2a; color: #00bcd4; padding: 2px 8px; border-radius: 12px; font-size: 12px;">
+                  ${channelCount}명
+                </span>
+              </div>
+              <div class="item-meta" style="margin-top: 8px;">
+                <span>📅 ${group.createdAt ? new Date(group.createdAt.seconds * 1000).toLocaleDateString('ko-KR') : '알 수 없음'}</span>
+              </div>
+              <div class="item-details" style="margin-top: 12px; padding: 12px; background: #1a1a1a; border-radius: 6px; border-left: 3px solid #00bcd4;">
+                <strong style="color: #00bcd4; font-size: 13px;">채널 ID 목록</strong>
+                <div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px;">
+                  ${channelBadges}
+                </div>
+              </div>
+            </div>
+            <div class="item-actions" style="display: flex; gap: 8px;">
+              <button class="btn btn-approve" data-action="edit-group" data-group-id="${group.id}">
+                ✏️ 수정
+              </button>
+              <button class="btn btn-delete" data-action="delete-group" data-group-id="${group.id}">
+                🗑️ 삭제
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+  } catch (error) {
+    console.error('❌ 그룹 목록 로드 실패:', error);
+    container.innerHTML = `
+      <div class="error-state">
+        <div class="error-icon">❌</div>
+        <p>그룹 목록을 불러오는데 실패했습니다.</p>
+        <p style="font-size: 12px; color: #999;">${error.message}</p>
+      </div>
+    `;
+  }
+}
+
+/**
+ * 새 그룹 추가 이벤트 핸들러
+ */
+document.addEventListener('DOMContentLoaded', () => {
+  // 그룹 추가 버튼
+  document.getElementById('addGroupBtn')?.addEventListener('click', async () => {
+    const nameInput = document.getElementById('groupNameInput');
+    const channelsInput = document.getElementById('groupChannelsInput');
+
+    const name = nameInput.value.trim();
+    const channelsText = channelsInput.value.trim();
+
+    if (!name) {
+      alert('⚠️ 그룹 이름을 입력해주세요.');
+      return;
+    }
+
+    if (!channelsText) {
+      alert('⚠️ 채널 ID를 입력해주세요.');
+      return;
+    }
+
+    // 쉼표와 줄바꿈을 모두 구분자로 처리
+    const channelIds = channelsText
+      .split(/[,\n]/)  // 쉼표 또는 줄바꿈으로 분리
+      .map(id => id.trim())  // 공백 제거
+      .filter(id => id.length > 0);  // 빈 문자열 제거
+
+    if (channelIds.length < 2) {
+      alert('⚠️ 최소 2개 이상의 채널 ID를 입력해주세요.');
+      return;
+    }
+
+    try {
+      const groupId = await addStreamerGroup(name, channelIds);
+      if (groupId) {
+        alert('✅ 그룹이 추가되었습니다.');
+        nameInput.value = '';
+        channelsInput.value = '';
+        await loadGroups();
+      } else {
+        alert('❌ 그룹 추가에 실패했습니다.');
+      }
+    } catch (error) {
+      console.error('❌ 그룹 추가 실패:', error);
+      alert('❌ 그룹 추가 중 오류가 발생했습니다.');
+    }
+  });
+
+  // 이벤트 위임으로 수정/삭제 버튼 처리
+  document.getElementById('groupsList')?.addEventListener('click', async (e) => {
+    const action = e.target.dataset.action;
+    const groupId = e.target.dataset.groupId;
+
+    if (!action || !groupId) return;
+
+    if (action === 'delete-group') {
+      if (!confirm('정말 이 그룹을 삭제하시겠습니까?')) return;
+
+      try {
+        const success = await deleteStreamerGroup(groupId);
+        if (success) {
+          alert('✅ 그룹이 삭제되었습니다.');
+          await loadGroups();
+        } else {
+          alert('❌ 그룹 삭제에 실패했습니다.');
+        }
+      } catch (error) {
+        console.error('❌ 그룹 삭제 실패:', error);
+        alert('❌ 그룹 삭제 중 오류가 발생했습니다.');
+      }
+    } else if (action === 'edit-group') {
+      // 그룹 수정 기능
+      const groups = await getStreamerGroups();
+      const group = groups.find(g => g.id === groupId);
+
+      if (!group) {
+        alert('❌ 그룹을 찾을 수 없습니다.');
+        return;
+      }
+
+      const newName = prompt('새 그룹 이름을 입력하세요:', group.name);
+      if (!newName || newName.trim() === '') return;
+
+      const currentChannels = group.channelIds ? group.channelIds.join('\n') : '';
+      const newChannelsText = prompt('채널 ID 목록을 입력하세요 (줄바꿈 또는 쉼표로 구분):', currentChannels);
+      if (!newChannelsText || newChannelsText.trim() === '') return;
+
+      const newChannelIds = newChannelsText
+        .split(/[,\n]/)  // 쉼표 또는 줄바꿈으로 분리
+        .map(id => id.trim())  // 공백 제거
+        .filter(id => id.length > 0);  // 빈 문자열 제거
+
+      if (newChannelIds.length < 2) {
+        alert('⚠️ 최소 2개 이상의 채널 ID를 입력해주세요.');
+        return;
+      }
+
+      try {
+        const success = await updateStreamerGroup(groupId, newName.trim(), newChannelIds);
+        if (success) {
+          alert('✅ 그룹이 수정되었습니다.');
+          await loadGroups();
+        } else {
+          alert('❌ 그룹 수정에 실패했습니다.');
+        }
+      } catch (error) {
+        console.error('❌ 그룹 수정 실패:', error);
+        alert('❌ 그룹 수정 중 오류가 발생했습니다.');
+      }
+    }
+  });
+});
 
 console.log('✅ Admin script loaded');

@@ -732,3 +732,107 @@ body {
 .btn-reject:hover {
   background: #d32f2f;
 }
+
+/* 그룹 관리 스타일 */
+.form-section {
+  background: #1a1a1a;
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 30px;
+  border: 1px solid #2a2a2a;
+}
+
+.form-section h3 {
+  margin: 0 0 20px 0;
+  color: #e0e0e0;
+  font-size: 16px;
+}
+
+.form-group {
+  margin-bottom: 15px;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 8px;
+  color: #00bcd4;
+  font-weight: bold;
+  font-size: 13px;
+}
+
+.input-field {
+  width: 100%;
+  padding: 10px 12px;
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 6px;
+  color: #e0e0e0;
+  font-size: 14px;
+  font-family: inherit;
+  transition: all 0.2s;
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: #00bcd4;
+  background: #333;
+}
+
+.input-field::placeholder {
+  color: #666;
+}
+
+textarea.input-field {
+  resize: vertical;
+  min-height: 80px;
+  font-family: monospace;
+  line-height: 1.5;
+}
+
+.groups-section {
+  margin-top: 30px;
+}
+
+.groups-section h3 {
+  margin: 0 0 15px 0;
+  color: #e0e0e0;
+  font-size: 16px;
+}
+
+.channel-badge {
+  display: inline-block;
+  background: #2a2a2a;
+  color: #00bcd4;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: monospace;
+  border: 1px solid #00bcd4;
+  transition: all 0.2s;
+}
+
+.channel-badge:hover {
+  background: #00bcd4;
+  color: #0a0a0a;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0, 188, 212, 0.3);
+}
+
+.group-item {
+  margin-bottom: 20px;
+}
+
+.group-item .item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.group-item .item-info {
+  flex: 1;
+}
+
+.group-item .item-actions {
+  flex-shrink: 0;
+}

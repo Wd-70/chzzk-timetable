@@ -5,6 +5,7 @@ let selectedWeek = null; // 선택된 주차 (사용자가 화살표로 변경 �
 let timetables = [];
 let selectedIndex = 0;
 let userVotes = {};
+let currentGroup = null; // 현재 채널이 속한 그룹
 
 // 현재 날짜/시간 업데이트
 function updateDateTime() {
@@ -70,7 +71,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 6. 시간표 로드
     await loadTimetables();
 
-    // 7. 이벤트 리스너 설정
+    // 7. 그룹 탭 로드
+    await loadGroupTabs();
+
+    // 8. 이벤트 리스너 설정
     setupEventListeners();
 
     // 8. 관리자 링크 표시 (관리자인 경우)
@@ -198,7 +202,7 @@ function renderThumbnails() {
     // 더블클릭: 이미지 확대
     img.addEventListener('dblclick', (e) => {
       e.stopPropagation();
-      openImageModal(timetable.imageUrl);
+      openImageModal(timetable.imageUrl, timetable.id);
     });
 
     const score = document.createElement('div');
@@ -259,7 +263,10 @@ function setupEventListeners() {
 
   // 메인 이미지 클릭 - 확대
   document.getElementById('mainTimetable').addEventListener('click', () => {
-    openImageModal(document.getElementById('mainTimetable').src);
+    if (timetables.length > 0 && selectedIndex >= 0) {
+      const currentTimetable = timetables[selectedIndex];
+      openImageModal(currentTimetable.imageUrl, currentTimetable.id);
+    }
   });
 
   // 이전 주 버튼
@@ -612,8 +619,13 @@ function updateWeekButtons() {
 }
 
 // 이미지 모달 열기 (브라우저 화면에)
-async function openImageModal(imageUrl) {
+async function openImageModal(imageUrl, timetableId = null) {
   try {
+    // 조회수 증가 (팝업에서만 - 관리자 페이지에서는 호출되지 않음)
+    if (timetableId) {
+      await incrementViewCount(timetableId);
+    }
+
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     chrome.tabs.sendMessage(tabs[0].id, {
       action: 'openImageModal',
@@ -628,6 +640,115 @@ async function openImageModal(imageUrl) {
     window.open(imageUrl, '_blank');
     // 팝업 닫기
     window.close();
+  }
+}
+
+// ============================================================
+// 그룹 멤버 탭
+// ============================================================
+
+/**
+ * 그룹 멤버 탭 로드 및 렌더링
+ */
+async function loadGroupTabs() {
+  try {
+    // 현재 채널이 속한 그룹 찾기
+    currentGroup = await getGroupForChannel(currentChannelId);
+
+    if (!currentGroup || !currentGroup.channelIds || currentGroup.channelIds.length <= 1) {
+      // 그룹이 없거나 멤버가 1명 이하면 탭 숨김
+      document.getElementById('groupTabs').style.display = 'none';
+      return;
+    }
+
+    console.log('👥 그룹 발견:', currentGroup.name, currentGroup.channelIds);
+
+    // 그룹 탭 컨테이너 표시
+    document.getElementById('groupTabs').style.display = 'block';
+
+    // 그룹 멤버들의 채널 정보 가져오기
+    const container = document.getElementById('groupTabsContainer');
+    container.innerHTML = '';
+
+    for (const channelId of currentGroup.channelIds) {
+      // 프로필 이미지 로딩 중 표시
+      const loadingDiv = document.createElement('div');
+      loadingDiv.className = 'group-tab-loading';
+      loadingDiv.textContent = '⏳';
+      container.appendChild(loadingDiv);
+
+      // 채널 정보 가져오기 (비동기)
+      getChannelInfo(channelId).then(channelInfo => {
+        const img = document.createElement('img');
+        img.src = channelInfo.imageUrl;
+        img.alt = channelInfo.name;
+        img.title = channelInfo.name;
+        img.className = 'group-tab';
+        img.dataset.channelId = channelId;
+
+        // 현재 채널이면 active 클래스 추가
+        if (channelId === currentChannelId) {
+          img.classList.add('active');
+        }
+
+        // 클릭 이벤트
+        img.addEventListener('click', () => {
+          switchChannel(channelId);
+        });
+
+        // 로딩 표시를 프로필 이미지로 교체
+        container.replaceChild(img, loadingDiv);
+      }).catch(error => {
+        console.error(`채널 정보 로드 실패 (${channelId}):`, error);
+        container.removeChild(loadingDiv);
+      });
+    }
+
+  } catch (error) {
+    console.error('❌ 그룹 탭 로드 실패:', error);
+    document.getElementById('groupTabs').style.display = 'none';
+  }
+}
+
+/**
+ * 다른 채널로 전환
+ * @param {string} channelId - 전환할 채널 ID
+ */
+async function switchChannel(channelId) {
+  if (channelId === currentChannelId) {
+    return; // 이미 현재 채널이면 아무것도 안 함
+  }
+
+  try {
+    console.log('🔄 채널 전환:', currentChannelId, '->', channelId);
+
+    // 채널 ID 업데이트
+    currentChannelId = channelId;
+
+    // 채널 정보 업데이트
+    document.getElementById('channelId').textContent = currentChannelId;
+    try {
+      const channelInfo = await getChannelInfo(currentChannelId);
+      document.getElementById('channelName').textContent = channelInfo.name;
+    } catch (error) {
+      console.error('채널명 가져오기 오류:', error);
+      document.getElementById('channelName').textContent = '알 수 없음';
+    }
+
+    // 시간표 다시 로드
+    await loadTimetables();
+
+    // 그룹 탭 active 상태 업데이트
+    document.querySelectorAll('.group-tab').forEach(tab => {
+      if (tab.dataset.channelId === channelId) {
+        tab.classList.add('active');
+      } else {
+        tab.classList.remove('active');
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ 채널 전환 실패:', error);
   }
 }
 

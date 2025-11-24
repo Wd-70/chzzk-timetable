@@ -74,6 +74,7 @@
         <button class="tab-btn" data-tab="removed">🗑️ 삭제된 시간표</button>
         <button class="tab-btn" data-tab="hidden">👁️ 숨겨진 시간표</button>
         <button class="tab-btn" data-tab="all">📋 전체 시간표</button>
+        <button class="tab-btn" data-tab="groups">👥 그룹 관리</button>
       </nav>
 
       <!-- 탭 컨텐츠 -->
@@ -167,6 +168,25 @@
             />
             <button id="searchBtn" class="btn btn-approve" style="margin-left: 10px;">🔍 검색</button>
             <button id="clearFilterBtn" class="btn btn-view" style="margin-left: 5px;">✖️ 초기화</button>
+            <select
+              id="sortSelect"
+              style="margin-left: 20px; padding: 8px 12px; border: 1px solid #333; background: #2a2a2a; color: #e0e0e0; border-radius: 4px;"
+            >
+              <option value="date">📅 업로드 날짜</option>
+              <option value="score">📊 점수</option>
+              <option value="likes">👍 좋아요</option>
+              <option value="views">👁️ 조회수</option>
+              <option value="week">⏰ 시간표 주차</option>
+            </select>
+            <button
+              id="sortOrderBtn"
+              class="btn btn-view"
+              style="margin-left: 5px; padding: 8px 12px;"
+              data-order="desc"
+              title="정렬 순서 변경"
+            >
+              ⬇️
+            </button>
           </div>
 
           <!-- 대량 작업 툴바 -->
@@ -184,6 +204,49 @@
 
           <div id="allTimetablesList" class="data-list">
             <div class="loading">전체 시간표를 불러오는 중...</div>
+          </div>
+        </div>
+
+        <!-- 그룹 관리 탭 -->
+        <div id="tab-groups" class="tab-pane">
+          <h2>👥 스트리머 그룹 관리</h2>
+          <p style="color: #999; font-size: 14px; margin-bottom: 20px;">
+            같은 그룹으로 등록된 스트리머들은 팝업에서 서로의 시간표를 쉽게 확인할 수 있습니다.
+          </p>
+
+          <!-- 그룹 추가 폼 -->
+          <div class="form-section">
+            <h3>➕ 새 그룹 추가</h3>
+            <div class="form-group">
+              <label>그룹 이름</label>
+              <input
+                type="text"
+                id="groupNameInput"
+                class="input-field"
+                placeholder="예: 우왁굳과 친구들"
+              />
+            </div>
+            <div class="form-group">
+              <label>채널 ID 목록</label>
+              <textarea
+                id="groupChannelsInput"
+                class="input-field"
+                rows="5"
+                placeholder="channel1&#10;channel2&#10;channel3&#10;&#10;또는 쉼표로 구분: channel1, channel2, channel3"
+              ></textarea>
+              <p style="font-size: 12px; color: #666; margin-top: 5px;">
+                ℹ️ 채널 ID를 줄바꿈 또는 쉼표(,)로 구분하여 입력하세요
+              </p>
+            </div>
+            <button id="addGroupBtn" class="btn btn-approve">💾 그룹 추가</button>
+          </div>
+
+          <!-- 기존 그룹 목록 -->
+          <div class="groups-section">
+            <h3>📋 기존 그룹 목록</h3>
+            <div id="groupsList" class="data-list">
+              <div class="loading">그룹 목록을 불러오는 중...</div>
+            </div>
           </div>
         </div>
       </div>

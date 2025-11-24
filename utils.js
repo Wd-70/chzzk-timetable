@@ -180,6 +180,7 @@ function expandTimetable(doc) {
     uploadedAt: new Date(data.at),
     likes: data.l || 0,
     dislikes: data.d || 0,
+    viewCount: data.vc || 0, // 조회수
     isHidden: data.h || false,
     isRemoved: data.r || false,
     score: (data.l || 0) - (data.d || 0)
