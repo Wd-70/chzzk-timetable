@@ -682,9 +682,14 @@ async function loadGroupTabs() {
         const img = document.createElement('img');
         img.src = channelInfo.imageUrl;
         img.alt = channelInfo.name;
-        img.title = channelInfo.name;
+        img.title = `${channelInfo.name}${channelInfo.isLive ? ' 🔴 LIVE' : ''}`;
         img.className = 'group-tab';
         img.dataset.channelId = channelId;
+
+        // 방송 중이 아니면 흑백 처리
+        if (!channelInfo.isLive) {
+          img.classList.add('offline');
+        }
 
         // 현재 채널이면 active 클래스 추가
         if (channelId === currentChannelId) {

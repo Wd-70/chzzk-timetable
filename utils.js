@@ -397,8 +397,21 @@ async function getChannelInfo(channelId) {
     const channelInfo = {
       id: channelId,
       name: channelName,
-      imageUrl: data.content?.channelImageUrl || data.content?.channel?.channelImageUrl || null
+      imageUrl: data.content?.channelImageUrl || data.content?.channel?.channelImageUrl || null,
+      isLive: false // 기본값
     };
+
+    // 방송 상태 확인 (별도 API 호출)
+    try {
+      const liveResponse = await fetch(`https://api.chzzk.naver.com/service/v2/channels/${channelId}/live-detail`);
+      if (liveResponse.ok) {
+        const liveData = await liveResponse.json();
+        channelInfo.isLive = liveData.content?.status === 'OPEN';
+        console.log(`📡 방송 상태 (${channelId}):`, channelInfo.isLive ? 'LIVE' : 'OFFLINE');
+      }
+    } catch (liveError) {
+      console.warn('방송 상태 조회 실패:', channelId, liveError);
+    }
 
     console.log('✅ 파싱된 채널 정보:', channelInfo);
 
