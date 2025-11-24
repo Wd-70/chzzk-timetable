@@ -1418,52 +1418,112 @@ async function loadGroups() {
       return;
     }
 
+    // 각 그룹 렌더링 (채널 정보는 비동기로 로드)
     container.innerHTML = groups.map(group => {
       const channelCount = group.channelIds ? group.channelIds.length : 0;
-      const channelBadges = group.channelIds
-        ? group.channelIds.map(id => `
-            <span class="channel-badge-container">
-              <span class="channel-badge">${id}</span>
-              <button class="channel-badge-remove" data-action="remove-member" data-group-id="${group.id}" data-channel-id="${id}" title="멤버 제거">×</button>
-            </span>
-          `).join('')
-        : '<span style="color: #666;">없음</span>';
 
       return `
         <div class="data-item group-item" data-group-id="${group.id}">
-          <div class="item-header">
-            <div class="item-info">
-              <div class="item-title" style="display: flex; align-items: center; gap: 10px;">
-                <span style="font-size: 18px; font-weight: bold;">👥 ${group.name || '이름 없는 그룹'}</span>
-                <span style="background: #2a2a2a; color: #00bcd4; padding: 2px 8px; border-radius: 12px; font-size: 12px;">
-                  ${channelCount}명
-                </span>
+          <!-- 보기 모드 -->
+          <div class="group-view-mode">
+            <div class="item-header">
+              <div class="item-info">
+                <div class="item-title" style="display: flex; align-items: center; gap: 10px;">
+                  <span class="group-name-display" style="font-size: 18px; font-weight: bold;">👥 ${group.name || '이름 없는 그룹'}</span>
+                  <span style="background: #2a2a2a; color: #00bcd4; padding: 2px 8px; border-radius: 12px; font-size: 12px;">
+                    ${channelCount}명
+                  </span>
+                </div>
+                <div class="item-meta" style="margin-top: 8px;">
+                  <span>📅 ${group.createdAt ? new Date(group.createdAt.seconds * 1000).toLocaleDateString('ko-KR') : '알 수 없음'}</span>
+                </div>
+                <div class="item-details" style="margin-top: 12px; padding: 12px; background: #1a1a1a; border-radius: 6px; border-left: 3px solid #00bcd4;">
+                  <strong style="color: #00bcd4; font-size: 13px;">멤버 목록</strong>
+                  <div class="members-list" style="margin-top: 8px; display: flex; flex-direction: column; gap: 8px;">
+                    ${group.channelIds ? group.channelIds.map(id => `
+                      <div class="member-item" data-channel-id="${id}" style="display: flex; align-items: center; gap: 8px; padding: 8px; background: #2a2a2a; border-radius: 4px;">
+                        <img class="member-avatar" style="width: 32px; height: 32px; border-radius: 50%; background: #1a1a1a;" />
+                        <div style="flex: 1;">
+                          <div class="member-name" style="color: #e0e0e0; font-size: 13px; font-weight: bold;">로딩 중...</div>
+                          <div class="member-id" style="color: #666; font-size: 11px; font-family: monospace;">${id}</div>
+                        </div>
+                      </div>
+                    `).join('') : '<span style="color: #666;">멤버 없음</span>'}
+                  </div>
+                </div>
               </div>
-              <div class="item-meta" style="margin-top: 8px;">
-                <span>📅 ${group.createdAt ? new Date(group.createdAt.seconds * 1000).toLocaleDateString('ko-KR') : '알 수 없음'}</span>
+              <div class="item-actions" style="display: flex; gap: 8px;">
+                <button class="btn btn-approve" data-action="edit-group" data-group-id="${group.id}">
+                  ✏️ 수정
+                </button>
+                <button class="btn btn-delete" data-action="delete-group" data-group-id="${group.id}">
+                  🗑️ 삭제
+                </button>
               </div>
-              <div class="item-details" style="margin-top: 12px; padding: 12px; background: #1a1a1a; border-radius: 6px; border-left: 3px solid #00bcd4;">
-                <strong style="color: #00bcd4; font-size: 13px;">채널 ID 목록</strong>
-                <div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
-                  ${channelBadges}
-                  <button class="btn-add-member" data-action="add-member" data-group-id="${group.id}" style="padding: 4px 12px; font-size: 12px; background: #00bcd4; color: #0a0a0a; border: none; border-radius: 4px; cursor: pointer;">
+            </div>
+          </div>
+
+          <!-- 편집 모드 (초기에는 숨김) -->
+          <div class="group-edit-mode" style="display: none;">
+            <div class="item-header">
+              <div class="item-info">
+                <div style="margin-bottom: 15px;">
+                  <label style="display: block; color: #00bcd4; font-size: 13px; font-weight: bold; margin-bottom: 5px;">그룹 이름</label>
+                  <input type="text" class="edit-group-name input-field" value="${group.name || ''}" style="width: 100%; max-width: 400px;" />
+                </div>
+                <div>
+                  <label style="display: block; color: #00bcd4; font-size: 13px; font-weight: bold; margin-bottom: 5px;">멤버 목록</label>
+                  <div class="edit-members-list" style="display: flex; flex-direction: column; gap: 8px;">
+                    ${group.channelIds ? group.channelIds.map((id, index) => `
+                      <div class="edit-member-item" style="display: flex; gap: 8px;">
+                        <input type="text" class="edit-member-input input-field" value="${id}" data-index="${index}" style="flex: 1;" />
+                        <button class="btn btn-delete" data-action="remove-edit-member" data-index="${index}" style="padding: 8px 12px;">×</button>
+                      </div>
+                    `).join('') : ''}
+                  </div>
+                  <button class="btn btn-approve" data-action="add-edit-member" style="margin-top: 8px; padding: 6px 12px; font-size: 12px;">
                     + 멤버 추가
                   </button>
                 </div>
               </div>
-            </div>
-            <div class="item-actions" style="display: flex; gap: 8px;">
-              <button class="btn btn-approve" data-action="edit-name" data-group-id="${group.id}">
-                ✏️ 이름 수정
-              </button>
-              <button class="btn btn-delete" data-action="delete-group" data-group-id="${group.id}">
-                🗑️ 삭제
-              </button>
+              <div class="item-actions" style="display: flex; gap: 8px;">
+                <button class="btn btn-approve" data-action="save-group" data-group-id="${group.id}">
+                  ✅ 적용
+                </button>
+                <button class="btn btn-reject" data-action="cancel-edit" data-group-id="${group.id}">
+                  ❌ 취소
+                </button>
+              </div>
             </div>
           </div>
         </div>
       `;
     }).join('');
+
+    // 채널 정보 비동기 로드
+    groups.forEach(group => {
+      if (!group.channelIds) return;
+
+      group.channelIds.forEach(async channelId => {
+        try {
+          const channelInfo = await getChannelInfo(channelId);
+          const memberItem = container.querySelector(`[data-group-id="${group.id}"] .member-item[data-channel-id="${channelId}"]`);
+          if (memberItem) {
+            const avatar = memberItem.querySelector('.member-avatar');
+            const nameEl = memberItem.querySelector('.member-name');
+
+            if (avatar && channelInfo.imageUrl) {
+              avatar.src = channelInfo.imageUrl;
+            }
+            if (nameEl) {
+              nameEl.textContent = channelInfo.name;
+            }
+          }
+        } catch (error) {
+          console.error(`채널 정보 로드 실패 (${channelId}):`, error);
+        }
+      });
+    });
 
   } catch (error) {
     console.error('❌ 그룹 목록 로드 실패:', error);
@@ -1531,9 +1591,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const action = e.target.dataset.action;
     const groupId = e.target.dataset.groupId;
 
-    if (!action || !groupId) return;
+    if (!action) return;
 
+    // 그룹 삭제
     if (action === 'delete-group') {
+      if (!groupId) return;
       if (!confirm('정말 이 그룹을 삭제하시겠습니까?')) return;
 
       try {
@@ -1548,98 +1610,110 @@ document.addEventListener('DOMContentLoaded', () => {
         console.error('❌ 그룹 삭제 실패:', error);
         alert('❌ 그룹 삭제 중 오류가 발생했습니다.');
       }
-    } else if (action === 'edit-name') {
-      // 그룹 이름 수정
-      const groups = await getStreamerGroups();
-      const group = groups.find(g => g.id === groupId);
+    }
 
-      if (!group) {
-        alert('❌ 그룹을 찾을 수 없습니다.');
+    // 편집 모드로 전환
+    else if (action === 'edit-group') {
+      if (!groupId) return;
+      const groupItem = e.target.closest('.group-item');
+      if (!groupItem) return;
+
+      const viewMode = groupItem.querySelector('.group-view-mode');
+      const editMode = groupItem.querySelector('.group-edit-mode');
+
+      if (viewMode && editMode) {
+        viewMode.style.display = 'none';
+        editMode.style.display = 'block';
+      }
+    }
+
+    // 편집 모드 취소
+    else if (action === 'cancel-edit') {
+      if (!groupId) return;
+      const groupItem = e.target.closest('.group-item');
+      if (!groupItem) return;
+
+      const viewMode = groupItem.querySelector('.group-view-mode');
+      const editMode = groupItem.querySelector('.group-edit-mode');
+
+      if (viewMode && editMode) {
+        viewMode.style.display = 'block';
+        editMode.style.display = 'none';
+      }
+    }
+
+    // 편집 모드에서 멤버 추가
+    else if (action === 'add-edit-member') {
+      const groupItem = e.target.closest('.group-item');
+      if (!groupItem) return;
+
+      const membersList = groupItem.querySelector('.edit-members-list');
+      if (!membersList) return;
+
+      const currentCount = membersList.querySelectorAll('.edit-member-item').length;
+      const newMemberHtml = `
+        <div class="edit-member-item" style="display: flex; gap: 8px;">
+          <input type="text" class="edit-member-input input-field" value="" data-index="${currentCount}" placeholder="채널 ID 입력" style="flex: 1;" />
+          <button class="btn btn-delete" data-action="remove-edit-member" data-index="${currentCount}" style="padding: 8px 12px;">×</button>
+        </div>
+      `;
+      membersList.insertAdjacentHTML('beforeend', newMemberHtml);
+    }
+
+    // 편집 모드에서 멤버 제거
+    else if (action === 'remove-edit-member') {
+      const index = e.target.dataset.index;
+      if (index === undefined) return;
+
+      const memberItem = e.target.closest('.edit-member-item');
+      if (memberItem) {
+        memberItem.remove();
+      }
+    }
+
+    // 변경사항 적용
+    else if (action === 'save-group') {
+      if (!groupId) return;
+      const groupItem = e.target.closest('.group-item');
+      if (!groupItem) return;
+
+      const nameInput = groupItem.querySelector('.edit-group-name');
+      const memberInputs = groupItem.querySelectorAll('.edit-member-input');
+
+      const newName = nameInput ? nameInput.value.trim() : '';
+      const newChannelIds = Array.from(memberInputs)
+        .map(input => input.value.trim())
+        .filter(id => id.length > 0);
+
+      // 유효성 검사
+      if (!newName) {
+        alert('⚠️ 그룹 이름을 입력해주세요.');
         return;
       }
-
-      const newName = prompt('새 그룹 이름을 입력하세요:', group.name);
-      if (!newName || newName.trim() === '') return;
-
-      try {
-        const success = await updateStreamerGroup(groupId, newName.trim(), group.channelIds);
-        if (success) {
-          alert('✅ 그룹 이름이 수정되었습니다.');
-          await loadGroups();
-        } else {
-          alert('❌ 그룹 이름 수정에 실패했습니다.');
-        }
-      } catch (error) {
-        console.error('❌ 그룹 이름 수정 실패:', error);
-        alert('❌ 그룹 이름 수정 중 오류가 발생했습니다.');
-      }
-    } else if (action === 'add-member') {
-      // 멤버 추가
-      const groups = await getStreamerGroups();
-      const group = groups.find(g => g.id === groupId);
-
-      if (!group) {
-        alert('❌ 그룹을 찾을 수 없습니다.');
-        return;
-      }
-
-      const newChannelId = prompt('추가할 채널 ID를 입력하세요:');
-      if (!newChannelId || newChannelId.trim() === '') return;
-
-      const trimmedId = newChannelId.trim();
-
-      if (group.channelIds.includes(trimmedId)) {
-        alert('⚠️ 이미 그룹에 포함된 채널입니다.');
-        return;
-      }
-
-      const newChannelIds = [...group.channelIds, trimmedId];
-
-      try {
-        const success = await updateStreamerGroup(groupId, group.name, newChannelIds);
-        if (success) {
-          alert('✅ 멤버가 추가되었습니다.');
-          await loadGroups();
-        } else {
-          alert('❌ 멤버 추가에 실패했습니다.');
-        }
-      } catch (error) {
-        console.error('❌ 멤버 추가 실패:', error);
-        alert('❌ 멤버 추가 중 오류가 발생했습니다.');
-      }
-    } else if (action === 'remove-member') {
-      // 멤버 제거
-      const channelId = e.target.dataset.channelId;
-      if (!channelId) return;
-
-      if (!confirm(`채널 "${channelId}"를 그룹에서 제거하시겠습니까?`)) return;
-
-      const groups = await getStreamerGroups();
-      const group = groups.find(g => g.id === groupId);
-
-      if (!group) {
-        alert('❌ 그룹을 찾을 수 없습니다.');
-        return;
-      }
-
-      const newChannelIds = group.channelIds.filter(id => id !== channelId);
 
       if (newChannelIds.length < 2) {
-        alert('⚠️ 그룹에는 최소 2명의 멤버가 필요합니다.');
+        alert('⚠️ 최소 2개 이상의 채널 ID가 필요합니다.');
+        return;
+      }
+
+      // 중복 검사
+      const uniqueIds = [...new Set(newChannelIds)];
+      if (uniqueIds.length !== newChannelIds.length) {
+        alert('⚠️ 중복된 채널 ID가 있습니다.');
         return;
       }
 
       try {
-        const success = await updateStreamerGroup(groupId, group.name, newChannelIds);
+        const success = await updateStreamerGroup(groupId, newName, newChannelIds);
         if (success) {
-          alert('✅ 멤버가 제거되었습니다.');
+          alert('✅ 그룹이 수정되었습니다.');
           await loadGroups();
         } else {
-          alert('❌ 멤버 제거에 실패했습니다.');
+          alert('❌ 그룹 수정에 실패했습니다.');
         }
       } catch (error) {
-        console.error('❌ 멤버 제거 실패:', error);
-        alert('❌ 멤버 제거 중 오류가 발생했습니다.');
+        console.error('❌ 그룹 수정 실패:', error);
+        alert('❌ 그룹 수정 중 오류가 발생했습니다.');
       }
     }
   });
