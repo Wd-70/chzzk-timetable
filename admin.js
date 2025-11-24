@@ -1421,7 +1421,12 @@ async function loadGroups() {
     container.innerHTML = groups.map(group => {
       const channelCount = group.channelIds ? group.channelIds.length : 0;
       const channelBadges = group.channelIds
-        ? group.channelIds.map(id => `<span class="channel-badge">${id}</span>`).join('')
+        ? group.channelIds.map(id => `
+            <span class="channel-badge-container">
+              <span class="channel-badge">${id}</span>
+              <button class="channel-badge-remove" data-action="remove-member" data-group-id="${group.id}" data-channel-id="${id}" title="멤버 제거">×</button>
+            </span>
+          `).join('')
         : '<span style="color: #666;">없음</span>';
 
       return `
@@ -1439,14 +1444,17 @@ async function loadGroups() {
               </div>
               <div class="item-details" style="margin-top: 12px; padding: 12px; background: #1a1a1a; border-radius: 6px; border-left: 3px solid #00bcd4;">
                 <strong style="color: #00bcd4; font-size: 13px;">채널 ID 목록</strong>
-                <div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px;">
+                <div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
                   ${channelBadges}
+                  <button class="btn-add-member" data-action="add-member" data-group-id="${group.id}" style="padding: 4px 12px; font-size: 12px; background: #00bcd4; color: #0a0a0a; border: none; border-radius: 4px; cursor: pointer;">
+                    + 멤버 추가
+                  </button>
                 </div>
               </div>
             </div>
             <div class="item-actions" style="display: flex; gap: 8px;">
-              <button class="btn btn-approve" data-action="edit-group" data-group-id="${group.id}">
-                ✏️ 수정
+              <button class="btn btn-approve" data-action="edit-name" data-group-id="${group.id}">
+                ✏️ 이름 수정
               </button>
               <button class="btn btn-delete" data-action="delete-group" data-group-id="${group.id}">
                 🗑️ 삭제
@@ -1518,7 +1526,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // 이벤트 위임으로 수정/삭제 버튼 처리
+  // 이벤트 위임으로 그룹 관리 버튼 처리
   document.getElementById('groupsList')?.addEventListener('click', async (e) => {
     const action = e.target.dataset.action;
     const groupId = e.target.dataset.groupId;
@@ -1540,8 +1548,8 @@ document.addEventListener('DOMContentLoaded', () => {
         console.error('❌ 그룹 삭제 실패:', error);
         alert('❌ 그룹 삭제 중 오류가 발생했습니다.');
       }
-    } else if (action === 'edit-group') {
-      // 그룹 수정 기능
+    } else if (action === 'edit-name') {
+      // 그룹 이름 수정
       const groups = await getStreamerGroups();
       const group = groups.find(g => g.id === groupId);
 
@@ -1553,31 +1561,85 @@ document.addEventListener('DOMContentLoaded', () => {
       const newName = prompt('새 그룹 이름을 입력하세요:', group.name);
       if (!newName || newName.trim() === '') return;
 
-      const currentChannels = group.channelIds ? group.channelIds.join('\n') : '';
-      const newChannelsText = prompt('채널 ID 목록을 입력하세요 (줄바꿈 또는 쉼표로 구분):', currentChannels);
-      if (!newChannelsText || newChannelsText.trim() === '') return;
+      try {
+        const success = await updateStreamerGroup(groupId, newName.trim(), group.channelIds);
+        if (success) {
+          alert('✅ 그룹 이름이 수정되었습니다.');
+          await loadGroups();
+        } else {
+          alert('❌ 그룹 이름 수정에 실패했습니다.');
+        }
+      } catch (error) {
+        console.error('❌ 그룹 이름 수정 실패:', error);
+        alert('❌ 그룹 이름 수정 중 오류가 발생했습니다.');
+      }
+    } else if (action === 'add-member') {
+      // 멤버 추가
+      const groups = await getStreamerGroups();
+      const group = groups.find(g => g.id === groupId);
 
-      const newChannelIds = newChannelsText
-        .split(/[,\n]/)  // 쉼표 또는 줄바꿈으로 분리
-        .map(id => id.trim())  // 공백 제거
-        .filter(id => id.length > 0);  // 빈 문자열 제거
+      if (!group) {
+        alert('❌ 그룹을 찾을 수 없습니다.');
+        return;
+      }
+
+      const newChannelId = prompt('추가할 채널 ID를 입력하세요:');
+      if (!newChannelId || newChannelId.trim() === '') return;
+
+      const trimmedId = newChannelId.trim();
+
+      if (group.channelIds.includes(trimmedId)) {
+        alert('⚠️ 이미 그룹에 포함된 채널입니다.');
+        return;
+      }
+
+      const newChannelIds = [...group.channelIds, trimmedId];
+
+      try {
+        const success = await updateStreamerGroup(groupId, group.name, newChannelIds);
+        if (success) {
+          alert('✅ 멤버가 추가되었습니다.');
+          await loadGroups();
+        } else {
+          alert('❌ 멤버 추가에 실패했습니다.');
+        }
+      } catch (error) {
+        console.error('❌ 멤버 추가 실패:', error);
+        alert('❌ 멤버 추가 중 오류가 발생했습니다.');
+      }
+    } else if (action === 'remove-member') {
+      // 멤버 제거
+      const channelId = e.target.dataset.channelId;
+      if (!channelId) return;
+
+      if (!confirm(`채널 "${channelId}"를 그룹에서 제거하시겠습니까?`)) return;
+
+      const groups = await getStreamerGroups();
+      const group = groups.find(g => g.id === groupId);
+
+      if (!group) {
+        alert('❌ 그룹을 찾을 수 없습니다.');
+        return;
+      }
+
+      const newChannelIds = group.channelIds.filter(id => id !== channelId);
 
       if (newChannelIds.length < 2) {
-        alert('⚠️ 최소 2개 이상의 채널 ID를 입력해주세요.');
+        alert('⚠️ 그룹에는 최소 2명의 멤버가 필요합니다.');
         return;
       }
 
       try {
-        const success = await updateStreamerGroup(groupId, newName.trim(), newChannelIds);
+        const success = await updateStreamerGroup(groupId, group.name, newChannelIds);
         if (success) {
-          alert('✅ 그룹이 수정되었습니다.');
+          alert('✅ 멤버가 제거되었습니다.');
           await loadGroups();
         } else {
-          alert('❌ 그룹 수정에 실패했습니다.');
+          alert('❌ 멤버 제거에 실패했습니다.');
         }
       } catch (error) {
-        console.error('❌ 그룹 수정 실패:', error);
-        alert('❌ 그룹 수정 중 오류가 발생했습니다.');
+        console.error('❌ 멤버 제거 실패:', error);
+        alert('❌ 멤버 제거 중 오류가 발생했습니다.');
       }
     }
   });

@@ -799,11 +799,18 @@ textarea.input-field {
   font-size: 16px;
 }
 
+.channel-badge-container {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+
 .channel-badge {
   display: inline-block;
   background: #2a2a2a;
   color: #00bcd4;
   padding: 4px 12px;
+  padding-right: 28px;
   border-radius: 4px;
   font-size: 12px;
   font-family: monospace;
@@ -811,11 +818,46 @@ textarea.input-field {
   transition: all 0.2s;
 }
 
-.channel-badge:hover {
+.channel-badge-container:hover .channel-badge {
   background: #00bcd4;
   color: #0a0a0a;
   transform: translateY(-1px);
   box-shadow: 0 2px 4px rgba(0, 188, 212, 0.3);
+}
+
+.channel-badge-remove {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #00bcd4;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+  transition: all 0.2s;
+}
+
+.channel-badge-container:hover .channel-badge-remove {
+  color: #0a0a0a;
+}
+
+.channel-badge-remove:hover {
+  color: #f44336 !important;
+  transform: translateY(-50%) scale(1.2);
+}
+
+.btn-add-member {
+  transition: all 0.2s;
+}
+
+.btn-add-member:hover {
+  background: #0097a7 !important;
+  color: white !important;
+  transform: translateY(-1px);
 }
 
 .group-item {
