@@ -223,6 +223,7 @@ function removeInjectButton() {
  */
 function findLiveTitleHost() {
   const selectors = [
+    '[class*="video_information_title"]',
     '[class*="live_information_title"]',
     '[class*="live_information_player_title"]',
     '[class*="live_title"]',
@@ -237,8 +238,13 @@ function findLiveTitleHost() {
   return null;
 }
 
-function injectButton(timetable) {
+function injectButton(timetable, retriesLeft = 10) {
   removeInjectButton();
+  // 호스트가 아직 안 그려졌으면 잠시 후 재시도 (SPA 렌더링 대기)
+  if (!findLiveTitleHost() && retriesLeft > 0) {
+    setTimeout(() => injectButton(timetable, retriesLeft - 1), 500);
+    return;
+  }
   const btn = document.createElement('button');
   btn.id = INJECT_BTN_ID;
   btn.type = 'button';
@@ -252,8 +258,12 @@ function injectButton(timetable) {
 
   const host = findLiveTitleHost();
   if (host) {
-    // 제목 요소의 부모에 inline 삽입 (제목 옆에 자연스럽게 위치)
-    host.appendChild(btn);
+    // 제목 요소 바로 뒤(같은 부모)에 삽입하여 제목 우측에 inline 표시
+    if (host.parentElement) {
+      host.parentElement.insertBefore(btn, host.nextSibling);
+    } else {
+      host.appendChild(btn);
+    }
   } else {
     // fallback: fixed 위치
     btn.classList.add('fallback-fixed');
