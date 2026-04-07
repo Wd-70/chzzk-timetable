@@ -17,10 +17,13 @@
     }
   },
   "options_page": "admin.html",
-  "permissions": ["storage", "activeTab"],
+  "permissions": ["storage", "activeTab", "clipboardRead"],
   "host_permissions": [
     "https://chzzk.naver.com/*",
-    "https://api.chzzk.naver.com/*"
+    "https://api.chzzk.naver.com/*",
+    "https://*.googleapis.com/*",
+    "https://*.firebaseio.com/*",
+    "https://*.firebaseapp.com/*"
   ],
   "background": {
     "service_worker": "background.js"

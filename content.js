@@ -252,17 +252,19 @@ async function evaluateInjectButton() {
   lastEvaluatedChannelId = channelId;
 
   try {
+    console.log('[chzzk-timetable] 인젝션 평가 시작:', channelId);
     const res = await chrome.runtime.sendMessage({
       action: 'getTopTimetable',
       channelId,
     });
+    console.log('[chzzk-timetable] background 응답:', res);
     if (res && res.timetable) {
       injectButton(res.timetable);
     } else {
       removeInjectButton();
     }
   } catch (err) {
-    console.warn('시간표 인젝션 평가 실패:', err);
+    console.warn('[chzzk-timetable] 시간표 인젝션 평가 실패:', err);
     removeInjectButton();
   }
 }
