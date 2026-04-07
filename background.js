@@ -63,6 +63,24 @@ function canCountView(lastViewedAt, now = Date.now()) {
 }
 
 /**
+ * 이번 주 월요일~일요일 compact 형식 반환
+ */
+function getCurrentWeekCompact(now = new Date()) {
+  const day = now.getDay(); // 0=일,1=월...
+  const diffToMon = day === 0 ? -6 : 1 - day;
+  const monday = new Date(now);
+  monday.setDate(now.getDate() + diffToMon);
+  monday.setHours(0, 0, 0, 0);
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+  const fmt = (d) =>
+    `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(
+      d.getDate()
+    ).padStart(2, "0")}`;
+  return { weekStart: fmt(monday), weekEnd: fmt(sunday) };
+}
+
+/**
  * 시간표가 사용자에게 보여져야 하는가?
  * - 삭제(r) / 자동숨김(h) 아님
  * - 자동 숨김 규칙: dislikes > likes + 5
@@ -146,7 +164,12 @@ async function incrementViewCountUseCase(timetableId) {
  * 라이브 화면 인젝션 버튼용: 채널의 이번주 top 시간표
  */
 async function getTopTimetableUseCase(channelId, weekStart, weekEnd) {
-  if (!channelId || !weekStart || !weekEnd) return { timetable: null };
+  if (!channelId) return { timetable: null };
+  if (!weekStart || !weekEnd) {
+    const w = getCurrentWeekCompact();
+    weekStart = w.weekStart;
+    weekEnd = w.weekEnd;
+  }
   try {
     const top = await TimetableRepo.getTopVisibleByChannelAndWeek(
       channelId,

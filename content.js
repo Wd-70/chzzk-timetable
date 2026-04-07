@@ -197,4 +197,106 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
+// ============================================================
+// 라이브 화면 인젝션 — 시간표 보기 버튼
+// ============================================================
+
+const INJECT_BTN_ID = 'chzzk-timetable-inject-btn';
+let lastEvaluatedChannelId = null;
+
+/**
+ * 현재 URL에서 라이브 채널 ID 추출
+ * https://chzzk.naver.com/live/{channelId}
+ */
+function extractLiveChannelId() {
+  const m = location.pathname.match(/^\/live\/([a-zA-Z0-9]+)/);
+  return m ? m[1] : null;
+}
+
+function removeInjectButton() {
+  const el = document.getElementById(INJECT_BTN_ID);
+  if (el) el.remove();
+}
+
+function injectButton(timetable) {
+  removeInjectButton();
+  const btn = document.createElement('button');
+  btn.id = INJECT_BTN_ID;
+  btn.type = 'button';
+  btn.innerHTML = '📅 시간표 보기';
+  btn.title = '이번 주 시간표 보기';
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openTimetable(timetable.imageUrl, timetable.id);
+  });
+  document.body.appendChild(btn);
+}
+
+/**
+ * 현재 라이브 채널의 이번주 시간표 존재 여부를 background에 묻고
+ * 있으면 floating 버튼 인젝션, 없으면 제거
+ */
+async function evaluateInjectButton() {
+  const channelId = extractLiveChannelId();
+  if (!channelId) {
+    removeInjectButton();
+    lastEvaluatedChannelId = null;
+    return;
+  }
+
+  // 같은 채널에 대해 이미 평가했고 버튼이 살아있으면 스킵
+  if (channelId === lastEvaluatedChannelId && document.getElementById(INJECT_BTN_ID)) {
+    return;
+  }
+  lastEvaluatedChannelId = channelId;
+
+  try {
+    const res = await chrome.runtime.sendMessage({
+      action: 'getTopTimetable',
+      channelId,
+    });
+    if (res && res.timetable) {
+      injectButton(res.timetable);
+    } else {
+      removeInjectButton();
+    }
+  } catch (err) {
+    console.warn('시간표 인젝션 평가 실패:', err);
+    removeInjectButton();
+  }
+}
+
+/**
+ * SPA 라우팅 대응 — URL 변경 감지
+ */
+function watchUrlChanges() {
+  let lastUrl = location.href;
+  const check = () => {
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      lastEvaluatedChannelId = null;
+      evaluateInjectButton();
+    }
+  };
+  // history API hook
+  const origPush = history.pushState;
+  const origReplace = history.replaceState;
+  history.pushState = function () {
+    origPush.apply(this, arguments);
+    check();
+  };
+  history.replaceState = function () {
+    origReplace.apply(this, arguments);
+    check();
+  };
+  window.addEventListener('popstate', check);
+  // 안전망: 5초마다 체크 (history API 우회 케이스)
+  setInterval(check, 5000);
+}
+
+// 초기 평가 + URL 변경 감지 시작
+evaluateInjectButton();
+watchUrlChanges();
+
 console.log('✅ Chzzk Timetable Content Script loaded');
