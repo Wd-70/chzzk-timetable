@@ -163,13 +163,34 @@ function showImageModal(imageUrl) {
 }
 
 /**
+ * 시간표 열기 단일 진입점
+ * - 팝업의 시간표 클릭과 라이브 화면 인젝션 버튼이 모두 이 함수를 거친다.
+ * - 모달 렌더링 + background에 조회수 증가 위임
+ */
+function openTimetable(imageUrl, timetableId) {
+  if (!imageUrl) return;
+  showImageModal(imageUrl);
+  if (timetableId) {
+    chrome.runtime.sendMessage({
+      action: 'incrementViewCount',
+      timetableId,
+    }).catch((err) => console.warn('조회수 증가 요청 실패:', err));
+  }
+}
+
+/**
  * 메시지 리스너
  */
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === 'getChannelInfo') {
     const channelName = getChannelName();
     sendResponse({ channelName });
+  } else if (message.action === 'openTimetable') {
+    // 단일화된 진입점
+    openTimetable(message.imageUrl, message.timetableId);
+    sendResponse({ success: true });
   } else if (message.action === 'openImageModal') {
+    // 하위 호환 (조회수 카운트 안 됨)
     showImageModal(message.imageUrl);
     sendResponse({ success: true });
   }
