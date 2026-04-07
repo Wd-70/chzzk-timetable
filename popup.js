@@ -641,26 +641,20 @@ function updateWeekButtons() {
 }
 
 // 이미지 모달 열기 (브라우저 화면에)
+// 단일화된 흐름: content.js의 openTimetable로 위임 → 모달 + 조회수까지 한번에
 async function openImageModal(imageUrl, timetableId = null) {
   try {
-    // 조회수 증가 (팝업에서만 - 관리자 페이지에서는 호출되지 않음)
-    if (timetableId) {
-      await incrementViewCount(timetableId);
-    }
-
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    chrome.tabs.sendMessage(tabs[0].id, {
-      action: 'openImageModal',
-      imageUrl: imageUrl
+    await chrome.tabs.sendMessage(tabs[0].id, {
+      action: 'openTimetable',
+      imageUrl,
+      timetableId,
     });
-
-    // 팝업 닫기
     window.close();
   } catch (error) {
     console.error('모달 열기 실패:', error);
     // 실패 시 새 탭으로 열기
     window.open(imageUrl, '_blank');
-    // 팝업 닫기
     window.close();
   }
 }
