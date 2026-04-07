@@ -111,11 +111,15 @@ const TimetableRepo = {
 
   async getTopVisibleByChannelAndWeek(channelId, weekStart, weekEnd) {
     await ensureAuth();
+    // Firestore 보안 규칙이 h==false && r==false를 요구하므로
+    // 쿼리에 명시적으로 포함해야 한다 (규칙 기반 쿼리 검증)
     const snapshot = await db
       .collection("timetables")
       .where("ch", "==", channelId)
       .where("ws", "==", weekStart)
       .where("we", "==", weekEnd)
+      .where("h", "==", false)
+      .where("r", "==", false)
       .get();
 
     const candidates = snapshot.docs
