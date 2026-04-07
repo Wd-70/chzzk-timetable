@@ -258,12 +258,16 @@ function injectButton(timetable, retriesLeft = 10) {
 
   const host = findLiveTitleHost();
   if (host) {
-    // 제목 요소 바로 뒤(같은 부모)에 삽입하여 제목 우측에 inline 표시
-    if (host.parentElement) {
-      host.parentElement.insertBefore(btn, host.nextSibling);
-    } else {
-      host.appendChild(btn);
+    // 제목 요소의 부모(row)에 삽입하고 absolute로 우측 끝에 배치
+    const row = host.parentElement || host;
+    // row가 static이면 relative로 만들어 absolute 기준점 확보
+    const cs = getComputedStyle(row);
+    if (cs.position === 'static') {
+      row.style.position = 'relative';
     }
+    // 제목이 버튼 영역까지 침범하지 않도록 우측 패딩 확보
+    row.style.paddingRight = '36px';
+    row.appendChild(btn);
   } else {
     // fallback: fixed 위치
     btn.classList.add('fallback-fixed');

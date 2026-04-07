@@ -224,7 +224,10 @@
   align-items: center;
   justify-content: center;
   vertical-align: middle;
-  margin-left: 8px;
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
   flex-shrink: 0;
   transition: all 0.15s;
 }
@@ -232,11 +235,11 @@
 #chzzk-timetable-inject-btn:hover {
   background: rgba(0, 188, 212, 0.35);
   border-color: #00bcd4;
-  transform: scale(1.1);
+  transform: translateY(-50%) scale(1.1);
 }
 
 #chzzk-timetable-inject-btn:active {
-  transform: scale(0.95);
+  transform: translateY(-50%) scale(0.95);
 }
 
 /* fallback: 제목 영역을 못 찾았을 때 fixed로 좌상단에 작게 */
@@ -244,9 +247,18 @@
   position: fixed;
   top: 70px;
   left: 20px;
+  right: auto;
+  transform: none;
   z-index: 999998;
-  margin-left: 0;
   background: rgba(0, 188, 212, 0.9);
   color: white;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+#chzzk-timetable-inject-btn.fallback-fixed:hover {
+  transform: scale(1.1);
+}
+
+#chzzk-timetable-inject-btn.fallback-fixed:active {
+  transform: scale(0.95);
 }
