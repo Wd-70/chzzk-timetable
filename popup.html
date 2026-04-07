@@ -185,14 +185,35 @@
         color: #e0e0e0;
       }
 
+      .upload-input-row {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+
       .upload-input {
-        width: 100%;
+        flex: 1;
         padding: 8px;
         border: 1px solid #333;
         border-radius: 4px;
-        margin-bottom: 10px;
         background: #2a2a2a;
         color: #e0e0e0;
+      }
+
+      .paste-btn {
+        padding: 0 12px;
+        background: #2a2a2a;
+        color: #e0e0e0;
+        border: 1px solid #444;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 14px;
+        white-space: nowrap;
+      }
+
+      .paste-btn:hover {
+        background: #333;
+        border-color: #00bcd4;
       }
 
       .upload-btn {
@@ -721,12 +742,15 @@
       <!-- 시간표 등록 -->
       <div class="upload-section">
         <h3>➕ 시간표 등록하기</h3>
-        <input
-          type="text"
-          id="imageUrlInput"
-          class="upload-input"
-          placeholder="시간표 이미지 URL (https://...)"
-        />
+        <div class="upload-input-row">
+          <input
+            type="text"
+            id="imageUrlInput"
+            class="upload-input"
+            placeholder="시간표 이미지 URL (https://...)"
+          />
+          <button id="pasteBtn" class="paste-btn" title="클립보드에서 붙여넣기">📋 붙여넣기</button>
+        </div>
         <button id="uploadBtn" class="upload-btn">등록하기</button>
         <p class="info-text">
           ℹ️ 누구나 시간표를 등록할 수 있습니다. 이미지 URL을 입력해주세요.

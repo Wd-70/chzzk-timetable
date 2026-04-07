@@ -245,6 +245,11 @@ function setupEventListeners() {
     await handleUpload();
   });
 
+  // 클립보드 붙여넣기
+  document.getElementById('pasteBtn').addEventListener('click', async () => {
+    await handlePaste();
+  });
+
   // 신고 버튼
   document.getElementById('reportBtn').addEventListener('click', async () => {
     await handleReport();
@@ -345,6 +350,23 @@ async function handleVote(voteType) {
   } catch (error) {
     console.error('투표 오류:', error);
     alert(getFriendlyErrorMessage(error));
+  }
+}
+
+// 클립보드 붙여넣기 처리
+async function handlePaste() {
+  const input = document.getElementById('imageUrlInput');
+  try {
+    const text = (await navigator.clipboard.readText()).trim();
+    if (!text) {
+      alert('클립보드가 비어있습니다.');
+      return;
+    }
+    input.value = text;
+    input.focus();
+  } catch (error) {
+    console.error('클립보드 읽기 실패:', error);
+    alert('클립보드 읽기에 실패했습니다. 권한을 확인해주세요.');
   }
 }
 
