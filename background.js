@@ -1,75 +1,206 @@
-// 백그라운드 스크립트 로드
-console.log("치지직 시간표 확장 프로그램 백그라운드 스크립트 로드됨");
+// 백그라운드 서비스 워커
+// 단일화된 시간표 열기 흐름의 게이트웨이 (Application + Infrastructure)
+//
+// 책임:
+// - Firebase 익명 인증 + Firestore 호출
+// - 조회수 증가 정책(10분 throttle) 적용
+// - 라이브 화면 인젝션 버튼용 top 시간표 조회
+//
+// 메시지 API:
+// - { action: 'incrementViewCount', timetableId } → { counted: bool }
+// - { action: 'getTopTimetable', channelId, weekStart, weekEnd } → { timetable | null }
+
+importScripts(
+  "firebase-sdk/firebase-app-compat.js",
+  "firebase-sdk/firebase-auth-compat.js",
+  "firebase-sdk/firebase-firestore-compat.js"
+);
+
+// Firebase 초기화 (service worker 전용 — enablePersistence 사용 안 함)
+const firebaseConfig = {
+  apiKey: "AIzaSyAZrgXVUDvZghVkKfycA0PDAte8Eb99hos",
+  authDomain: "chzzk-timetable.firebaseapp.com",
+  projectId: "chzzk-timetable",
+  storageBucket: "chzzk-timetable.firebasestorage.app",
+  messagingSenderId: "32263037548",
+  appId: "1:32263037548:web:b979a7d793433297e1ae49",
+  measurementId: "G-2PK28C55KD",
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+// 익명 인증 (한 번만, 결과 캐시)
+let authPromise = null;
+function ensureAuth() {
+  if (!authPromise) {
+    authPromise = (async () => {
+      if (auth.currentUser) return auth.currentUser;
+      const cred = await auth.signInAnonymously();
+      return cred.user;
+    })().catch((err) => {
+      authPromise = null; // 실패시 재시도 가능
+      throw err;
+    });
+  }
+  return authPromise;
+}
+
+// ============================================================
+// 도메인 정책 (순수 함수 — Firebase에 의존하지 않음)
+// ============================================================
+
+const VIEW_COUNT_THROTTLE_MS = 10 * 60 * 1000;
+
+/**
+ * 조회수 카운트 가능 여부 정책
+ * @param {number|null} lastViewedAt
+ * @param {number} now
+ */
+function canCountView(lastViewedAt, now = Date.now()) {
+  return !lastViewedAt || now - lastViewedAt >= VIEW_COUNT_THROTTLE_MS;
+}
+
+/**
+ * 시간표가 사용자에게 보여져야 하는가?
+ * - 삭제(r) / 자동숨김(h) 아님
+ * - 자동 숨김 규칙: dislikes > likes + 5
+ */
+function isTimetableVisible(t) {
+  if (t.r) return false;
+  if (t.h) return false;
+  const likes = t.l || 0;
+  const dislikes = t.d || 0;
+  if (dislikes > likes + 5) return false;
+  return true;
+}
+
+// ============================================================
+// Repository (Firestore 호출 응집)
+// ============================================================
+
+const TimetableRepo = {
+  async incrementViewCount(timetableId) {
+    await ensureAuth();
+    await db
+      .collection("timetables")
+      .doc(timetableId)
+      .update({
+        vc: firebase.firestore.FieldValue.increment(1),
+      });
+  },
+
+  async getTopVisibleByChannelAndWeek(channelId, weekStart, weekEnd) {
+    await ensureAuth();
+    const snapshot = await db
+      .collection("timetables")
+      .where("ch", "==", channelId)
+      .where("ws", "==", weekStart)
+      .where("we", "==", weekEnd)
+      .get();
+
+    const candidates = snapshot.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .filter(isTimetableVisible)
+      .sort((a, b) => (b.l || 0) - (a.l || 0));
+
+    return candidates[0] || null;
+  },
+};
+
+// ============================================================
+// UseCases
+// ============================================================
+
+/**
+ * 조회수 증가 UseCase
+ * - 10분 throttle 정책 적용
+ * - throttle 상태는 chrome.storage.local에서 관리 (단일 진실 출처)
+ */
+async function incrementViewCountUseCase(timetableId) {
+  if (!timetableId) return { counted: false, reason: "no-id" };
+
+  const key = `view_${timetableId}`;
+  const stored = await chrome.storage.local.get(key);
+  const lastViewedAt = stored[key] || null;
+  const now = Date.now();
+
+  if (!canCountView(lastViewedAt, now)) {
+    console.log("⏱️ 10분 이내 중복 조회 - 카운트 안 함");
+    return { counted: false, reason: "throttled" };
+  }
+
+  try {
+    await TimetableRepo.incrementViewCount(timetableId);
+    await chrome.storage.local.set({ [key]: now });
+    console.log("👁️ 조회수 증가:", timetableId);
+    return { counted: true };
+  } catch (error) {
+    console.error("❌ 조회수 증가 실패:", error);
+    return { counted: false, reason: "error", error: error.message };
+  }
+}
+
+/**
+ * 라이브 화면 인젝션 버튼용: 채널의 이번주 top 시간표
+ */
+async function getTopTimetableUseCase(channelId, weekStart, weekEnd) {
+  if (!channelId || !weekStart || !weekEnd) return { timetable: null };
+  try {
+    const top = await TimetableRepo.getTopVisibleByChannelAndWeek(
+      channelId,
+      weekStart,
+      weekEnd
+    );
+    if (!top) return { timetable: null };
+    // 도메인 객체로 정규화 (UI가 알아야 할 필드만)
+    return {
+      timetable: {
+        id: top.id,
+        imageUrl: top.img,
+        likes: top.l || 0,
+        dislikes: top.d || 0,
+      },
+    };
+  } catch (error) {
+    console.error("❌ top 시간표 조회 실패:", error);
+    return { timetable: null, error: error.message };
+  }
+}
+
+// ============================================================
+// 메시지 라우터
+// ============================================================
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || !message.action) return false;
+
+  if (message.action === "incrementViewCount") {
+    incrementViewCountUseCase(message.timetableId).then(sendResponse);
+    return true; // async
+  }
+
+  if (message.action === "getTopTimetable") {
+    getTopTimetableUseCase(
+      message.channelId,
+      message.weekStart,
+      message.weekEnd
+    ).then(sendResponse);
+    return true; // async
+  }
+
+  return false;
+});
 
 // 확장 프로그램 설치 시 기본 설정 초기화
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason === "install") {
     await chrome.storage.sync.set({
       showButtonOnPage: true,
-      timetables: {},
-      reports: {},
     });
-
-    console.log("치지직 시간표 확장 프로그램 설치 완료: 기본 설정 초기화됨");
+    console.log("치지직 시간표 확장 프로그램 설치 완료");
   }
 });
 
-// 서버 동기화 기능 예시 (향후 개발 시 구현)
-// 실제 서버 구현이 필요한 경우 이 부분을 확장
-async function syncWithServer() {
-  try {
-    // 여기에 서버 동기화 로직 추가
-    console.log("서버와 시간표 데이터 동기화 시도 (예시)");
-
-    /* 
-    // 예시 코드:
-    const response = await fetch('https://your-server.com/api/timetables', {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json'
-      }
-    });
-    
-    if (response.ok) {
-      const serverData = await response.json();
-      
-      // 현재 저장된 데이터 가져오기
-      const result = await chrome.storage.sync.get('timetables');
-      const localTimetables = result.timetables || {};
-      
-      // 서버 데이터 병합
-      const mergedTimetables = { ...localTimetables };
-      
-      // 서버 데이터 중 더 최신 데이터만 병합
-      for (const channelId in serverData) {
-        if (!localTimetables[channelId] || 
-            serverData[channelId].timestamp > localTimetables[channelId].timestamp) {
-          mergedTimetables[channelId] = serverData[channelId];
-        }
-      }
-      
-      // 병합된 데이터 저장
-      await chrome.storage.sync.set({ timetables: mergedTimetables });
-      console.log('서버 데이터와 동기화 완료');
-    }
-    */
-  } catch (error) {
-    console.error("서버 동기화 중 오류 발생:", error);
-  }
-}
-
-// chrome.alarms API를 사용한 주기적 동기화 예시
-// 실제 서버 동기화 구현 시 이 부분 활성화
-/*
-// 1시간마다 동기화 알람 설정
-chrome.alarms.create('syncTimetables', {
-  periodInMinutes: 60
-});
-
-// 알람 이벤트 리스너
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'syncTimetables') {
-    syncWithServer();
-  }
-});
-*/
+console.log("✅ 치지직 시간표 background 로드됨");
