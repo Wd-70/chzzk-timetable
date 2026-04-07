@@ -205,35 +205,48 @@
 }
 
 /* ============================================================
-   라이브 화면 인젝션 — 시간표 보기 floating 버튼
+   라이브 화면 인젝션 — 시간표 보기 아이콘 버튼
+   방송 제목 영역 우측에 inline 삽입 (실패시 fixed fallback)
    ============================================================ */
 #chzzk-timetable-inject-btn {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 999998;
-  background: #00bcd4;
-  color: white;
-  border: none;
-  border-radius: 24px;
-  padding: 12px 18px;
+  background: rgba(0, 188, 212, 0.15);
+  color: #00bcd4;
+  border: 1px solid rgba(0, 188, 212, 0.5);
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
   font-size: 14px;
-  font-weight: bold;
-  font-family: 'Segoe UI', 'Malgun Gothic', sans-serif;
+  line-height: 1;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  transition: all 0.2s;
+  justify-content: center;
+  vertical-align: middle;
+  margin-left: 8px;
+  flex-shrink: 0;
+  transition: all 0.15s;
 }
 
 #chzzk-timetable-inject-btn:hover {
-  background: #0097a7;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  background: rgba(0, 188, 212, 0.35);
+  border-color: #00bcd4;
+  transform: scale(1.1);
 }
 
 #chzzk-timetable-inject-btn:active {
-  transform: translateY(0);
+  transform: scale(0.95);
+}
+
+/* fallback: 제목 영역을 못 찾았을 때 fixed로 좌상단에 작게 */
+#chzzk-timetable-inject-btn.fallback-fixed {
+  position: fixed;
+  top: 70px;
+  left: 20px;
+  z-index: 999998;
+  margin-left: 0;
+  background: rgba(0, 188, 212, 0.9);
+  color: white;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }

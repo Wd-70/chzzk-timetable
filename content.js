@@ -218,19 +218,47 @@ function removeInjectButton() {
   if (el) el.remove();
 }
 
+/**
+ * 방송 제목 컨테이너를 찾는다 (치지직 DOM 구조 변동에 대비해 여러 셀렉터 시도)
+ */
+function findLiveTitleHost() {
+  const selectors = [
+    '[class*="live_information_title"]',
+    '[class*="live_information_player_title"]',
+    '[class*="live_title"]',
+    '[class*="player_title"]',
+    'h2[class*="title"]',
+    'h1[class*="title"]',
+  ];
+  for (const sel of selectors) {
+    const el = document.querySelector(sel);
+    if (el) return el;
+  }
+  return null;
+}
+
 function injectButton(timetable) {
   removeInjectButton();
   const btn = document.createElement('button');
   btn.id = INJECT_BTN_ID;
   btn.type = 'button';
-  btn.innerHTML = '📅 시간표 보기';
+  btn.textContent = '📅';
   btn.title = '이번 주 시간표 보기';
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
     openTimetable(timetable.imageUrl, timetable.id);
   });
-  document.body.appendChild(btn);
+
+  const host = findLiveTitleHost();
+  if (host) {
+    // 제목 요소의 부모에 inline 삽입 (제목 옆에 자연스럽게 위치)
+    host.appendChild(btn);
+  } else {
+    // fallback: fixed 위치
+    btn.classList.add('fallback-fixed');
+    document.body.appendChild(btn);
+  }
 }
 
 /**
