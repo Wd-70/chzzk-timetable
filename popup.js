@@ -79,7 +79,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 8. 관리자 링크 표시 (관리자인 경우)
     const currentUserId = getCurrentUserId();
-    if (currentUserId && isAdmin(currentUserId)) {
+    if (currentUserId && (await checkIsAdmin(currentUserId))) {
       document.getElementById('adminPageLink').style.display = 'inline';
       document.getElementById('adminLinkSeparator').style.display = 'inline';
     }

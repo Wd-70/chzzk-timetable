@@ -15,8 +15,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     await ensureAuthenticated();
     const user = auth.currentUser;
 
-    // 관리자 권한 체크
-    if (!isAdmin(user.uid)) {
+    // 관리자 권한 체크 (Firestore /config/admins 기반)
+    if (!(await checkIsAdmin(user.uid))) {
       showNoAccess(user.uid);
       return;
     }
@@ -1475,9 +1475,13 @@ async function loadGroups() {
                   <label style="display: block; color: #00bcd4; font-size: 13px; font-weight: bold; margin-bottom: 5px;">멤버 목록</label>
                   <div class="edit-members-list" style="display: flex; flex-direction: column; gap: 8px;">
                     ${group.channelIds ? group.channelIds.map((id, index) => `
-                      <div class="edit-member-item" style="display: flex; gap: 8px;">
-                        <input type="text" class="edit-member-input input-field" value="${id}" data-index="${index}" style="flex: 1;" />
-                        <button class="btn btn-delete" data-action="remove-edit-member" data-index="${index}" style="padding: 8px 12px;">×</button>
+                      <div class="edit-member-item" data-channel-id="${id}" style="display: flex; align-items: center; gap: 8px; padding: 8px; background: #2a2a2a; border-radius: 4px;">
+                        <img class="edit-member-avatar" style="width: 32px; height: 32px; border-radius: 50%; background: #1a1a1a; flex-shrink: 0;" />
+                        <div style="flex: 1; min-width: 0;">
+                          <div class="edit-member-name" style="color: #e0e0e0; font-size: 12px; font-weight: bold; margin-bottom: 4px;">로딩 중...</div>
+                          <input type="text" class="edit-member-input input-field" value="${id}" data-index="${index}" style="width: 100%; font-size: 11px; padding: 4px 8px;" />
+                        </div>
+                        <button class="btn btn-delete" data-action="remove-edit-member" data-index="${index}" style="padding: 8px 12px; flex-shrink: 0;">×</button>
                       </div>
                     `).join('') : ''}
                   </div>
@@ -1500,17 +1504,35 @@ async function loadGroups() {
       `;
     }).join('');
 
-    // 채널 정보 비동기 로드
+    // 채널 정보 비동기 로드 (보기 모드 + 편집 모드)
     groups.forEach(group => {
       if (!group.channelIds) return;
 
       group.channelIds.forEach(async channelId => {
         try {
           const channelInfo = await getChannelInfo(channelId);
-          const memberItem = container.querySelector(`[data-group-id="${group.id}"] .member-item[data-channel-id="${channelId}"]`);
-          if (memberItem) {
-            const avatar = memberItem.querySelector('.member-avatar');
-            const nameEl = memberItem.querySelector('.member-name');
+          const groupItem = container.querySelector(`[data-group-id="${group.id}"]`);
+          if (!groupItem) return;
+
+          // 보기 모드 업데이트
+          const viewMemberItem = groupItem.querySelector(`.group-view-mode .member-item[data-channel-id="${channelId}"]`);
+          if (viewMemberItem) {
+            const avatar = viewMemberItem.querySelector('.member-avatar');
+            const nameEl = viewMemberItem.querySelector('.member-name');
+
+            if (avatar && channelInfo.imageUrl) {
+              avatar.src = channelInfo.imageUrl;
+            }
+            if (nameEl) {
+              nameEl.textContent = channelInfo.name;
+            }
+          }
+
+          // 편집 모드 업데이트
+          const editMemberItem = groupItem.querySelector(`.group-edit-mode .edit-member-item[data-channel-id="${channelId}"]`);
+          if (editMemberItem) {
+            const avatar = editMemberItem.querySelector('.edit-member-avatar');
+            const nameEl = editMemberItem.querySelector('.edit-member-name');
 
             if (avatar && channelInfo.imageUrl) {
               avatar.src = channelInfo.imageUrl;
@@ -1652,9 +1674,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const currentCount = membersList.querySelectorAll('.edit-member-item').length;
       const newMemberHtml = `
-        <div class="edit-member-item" style="display: flex; gap: 8px;">
-          <input type="text" class="edit-member-input input-field" value="" data-index="${currentCount}" placeholder="채널 ID 입력" style="flex: 1;" />
-          <button class="btn btn-delete" data-action="remove-edit-member" data-index="${currentCount}" style="padding: 8px 12px;">×</button>
+        <div class="edit-member-item" style="display: flex; align-items: center; gap: 8px; padding: 8px; background: #2a2a2a; border-radius: 4px;">
+          <img class="edit-member-avatar" style="width: 32px; height: 32px; border-radius: 50%; background: #1a1a1a; flex-shrink: 0; opacity: 0.3;" />
+          <div style="flex: 1; min-width: 0;">
+            <div class="edit-member-name" style="color: #999; font-size: 12px; font-weight: bold; margin-bottom: 4px; font-style: italic;">새 멤버</div>
+            <input type="text" class="edit-member-input input-field" value="" data-index="${currentCount}" placeholder="채널 ID 입력" style="width: 100%; font-size: 11px; padding: 4px 8px;" />
+          </div>
+          <button class="btn btn-delete" data-action="remove-edit-member" data-index="${currentCount}" style="padding: 8px 12px; flex-shrink: 0;">×</button>
         </div>
       `;
       membersList.insertAdjacentHTML('beforeend', newMemberHtml);

@@ -2,10 +2,19 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // 관리자 UID는 /config/admins 문서의 uids 배열로 관리한다.
+    // 관리자 변경 시 Firebase Console에서 이 문서만 수정하면 된다.
     function isAdmin() {
-      return request.auth != null && (
-        request.auth.uid == 'NuaaEizOmRPh3izEXtBwDwPKW7Z2'
-      );
+      return request.auth != null &&
+             request.auth.uid in
+               get(/databases/$(database)/documents/config/admins).data.uids;
+    }
+
+    match /config/{docId} {
+      // 모든 인증된 사용자는 관리자 목록을 읽을 수 있다 (클라이언트 권한 체크용)
+      allow read: if request.auth != null;
+      // 쓰기는 Firebase Console에서만 (클라이언트 차단)
+      allow write: if false;
     }
 
     match /timetables/{timetableId} {
