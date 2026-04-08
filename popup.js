@@ -377,15 +377,30 @@ async function handlePaste() {
   }
 }
 
+// 이미지 URL 정규화: query string / fragment 제거
+// 예) https://host/a.png?type=w1600 → https://host/a.png
+function normalizeImageUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    u.search = '';
+    u.hash = '';
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 // 시간표 등록 처리
 async function handleUpload() {
   const input = document.getElementById('imageUrlInput');
-  const url = input.value.trim();
+  const rawUrl = input.value.trim();
 
-  if (!url) {
+  if (!rawUrl) {
     alert('이미지 URL을 입력해주세요.');
     return;
   }
+
+  const url = normalizeImageUrl(rawUrl);
 
   if (!isValidImageUrl(url)) {
     alert('올바른 HTTPS 이미지 URL을 입력해주세요.');
