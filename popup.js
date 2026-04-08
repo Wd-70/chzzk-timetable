@@ -35,6 +35,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 1. 인증 먼저 처리
     await ensureAuthenticated();
 
+    // 1-1. 관리자 링크는 URL 무관하게 항상 평가 (치지직 페이지가 아니어도 접근 가능)
+    const currentUserId = getCurrentUserId();
+    if (currentUserId && (await checkIsAdmin(currentUserId))) {
+      document.getElementById('adminPageLink').style.display = 'inline';
+      document.getElementById('adminLinkSeparator').style.display = 'inline';
+    }
+
+    // 1-2. 계정/관리자 링크 이벤트는 URL 무관하게 항상 바인딩
+    setupAccountEventListeners();
+
     // 2. 현재 탭 정보 가져오기
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     const currentTab = tabs[0];
@@ -43,7 +53,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     currentChannelId = extractChannelId(url);
 
     if (!currentChannelId) {
-      showError('치지직 방송 페이지에서만 사용할 수 있습니다.');
+      // 치지직 방송 페이지가 아님 → 안내 화면만 표시, 계정/관리자 기능은 유지
+      showGuideScreen();
       return;
     }
 
@@ -74,15 +85,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 7. 그룹 탭 로드
     await loadGroupTabs();
 
-    // 8. 이벤트 리스너 설정
+    // 8. 시간표 전용 이벤트 리스너 설정
     setupEventListeners();
-
-    // 8. 관리자 링크 표시 (관리자인 경우)
-    const currentUserId = getCurrentUserId();
-    if (currentUserId && (await checkIsAdmin(currentUserId))) {
-      document.getElementById('adminPageLink').style.display = 'inline';
-      document.getElementById('adminLinkSeparator').style.display = 'inline';
-    }
 
   } catch (error) {
     console.error('초기화 오류:', error);
@@ -228,7 +232,42 @@ function updateThumbnailActive(index) {
   });
 }
 
-// 이벤트 리스너 설정
+// 계정/관리자 관련 이벤트 리스너 — 치지직 페이지가 아니어도 항상 바인딩
+function setupAccountEventListeners() {
+  // 계정 ID
+  document.getElementById('backupCodeLink').addEventListener('click', async (e) => {
+    e.preventDefault();
+    await showBackupCode();
+  });
+
+  // 관리자 페이지 링크
+  document.getElementById('adminPageLink').addEventListener('click', (e) => {
+    e.preventDefault();
+    chrome.runtime.openOptionsPage();
+  });
+
+  // 계정 모달 닫기
+  document.getElementById('closeAccountModal').addEventListener('click', () => {
+    closeAccountModal();
+  });
+
+  // 모달 오버레이 클릭 시 닫기
+  document.querySelector('.modal-overlay').addEventListener('click', () => {
+    closeAccountModal();
+  });
+
+  // 계정 ID 복사 버튼
+  document.getElementById('copyAccountIdBtn').addEventListener('click', () => {
+    copyAccountId();
+  });
+
+  // 새 계정 생성 버튼
+  document.getElementById('createNewAccountBtn').addEventListener('click', async () => {
+    await createNewAccount();
+  });
+}
+
+// 시간표 관련 이벤트 리스너 — 치지직 방송 페이지에서만 바인딩
 function setupEventListeners() {
   // 좋아요 버튼
   document.getElementById('likeBtn').addEventListener('click', async () => {
@@ -260,12 +299,6 @@ function setupEventListeners() {
     await handleDelete();
   });
 
-  // 계정 ID
-  document.getElementById('backupCodeLink').addEventListener('click', async (e) => {
-    e.preventDefault();
-    await showBackupCode();
-  });
-
   // 메인 이미지 클릭 - 확대
   document.getElementById('mainTimetable').addEventListener('click', () => {
     if (timetables.length > 0 && selectedIndex >= 0) {
@@ -288,32 +321,6 @@ function setupEventListeners() {
     updateWeekDisplay();
     updateWeekButtons();
     await loadTimetables();
-  });
-
-  // 관리자 페이지 링크
-  document.getElementById('adminPageLink').addEventListener('click', (e) => {
-    e.preventDefault();
-    chrome.runtime.openOptionsPage();
-  });
-
-  // 계정 모달 관련
-  document.getElementById('closeAccountModal').addEventListener('click', () => {
-    closeAccountModal();
-  });
-
-  // 모달 오버레이 클릭 시 닫기
-  document.querySelector('.modal-overlay').addEventListener('click', () => {
-    closeAccountModal();
-  });
-
-  // 계정 ID 복사 버튼
-  document.getElementById('copyAccountIdBtn').addEventListener('click', () => {
-    copyAccountId();
-  });
-
-  // 새 계정 생성 버튼
-  document.getElementById('createNewAccountBtn').addEventListener('click', async () => {
-    await createNewAccount();
   });
 }
 
@@ -589,9 +596,9 @@ async function createNewAccount() {
   }
 }
 
-// 에러 표시 (안내 화면 표시)
-function showError(message) {
-  // 불필요한 섹션 숨기기
+// 안내 화면 표시 (치지직 방송 페이지가 아닐 때)
+// 계정/관리자 기능은 계속 사용할 수 있도록 footer는 유지한다.
+function showGuideScreen() {
   document.getElementById('channelInfo').style.display = 'none';
   document.querySelector('.week-info').style.display = 'none';
   document.getElementById('loadingState').style.display = 'none';
@@ -599,14 +606,15 @@ function showError(message) {
   document.getElementById('emptyState').style.display = 'none';
   document.querySelector('.upload-section').style.display = 'none';
 
-  // 백업 코드 및 관리자 링크 숨기기
-  const footerLinks = document.querySelector('.footer-links p');
-  if (footerLinks) {
-    footerLinks.style.display = 'none';
-  }
+  // footer는 의도적으로 숨기지 않음 (내 계정 ID / 관리자 페이지 링크 유지)
 
-  // 안내 화면 표시
   document.getElementById('guideScreen').style.display = 'block';
+}
+
+// 에러 표시 (예기치 못한 오류용) — 기본적으로 guide 화면 재사용
+function showError(message) {
+  if (message) console.error('popup error:', message);
+  showGuideScreen();
 }
 
 // 주차 표시 업데이트
