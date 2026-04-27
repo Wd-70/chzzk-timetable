@@ -248,8 +248,19 @@ function injectButton(timetable, retriesLeft = 10) {
   const btn = document.createElement('button');
   btn.id = INJECT_BTN_ID;
   btn.type = 'button';
-  btn.textContent = '📅';
-  btn.title = '이번 주 시간표 보기';
+  btn.setAttribute('aria-label', '치지직 시간표 — 이번 주 시간표 보기');
+
+  const icon = document.createElement('span');
+  icon.className = 'inject-btn-icon';
+  icon.textContent = '📅';
+  btn.appendChild(icon);
+
+  const tip = document.createElement('span');
+  tip.className = 'inject-btn-tooltip';
+  tip.innerHTML = '<span class="tooltip-brand">치지직 시간표</span>'
+    + '<span class="tooltip-title">이번 주 시간표 보기</span>';
+  btn.appendChild(tip);
+
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
