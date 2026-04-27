@@ -207,11 +207,12 @@
 /* ============================================================
    라이브 화면 인젝션 — 시간표 보기 아이콘 버튼
    방송 제목 영역 우측에 inline 삽입 (실패시 fixed fallback)
+   치지직 시그니처 컬러: #00FFA3 (mint green)
    ============================================================ */
 #chzzk-timetable-inject-btn {
-  background: rgba(0, 188, 212, 0.15);
-  color: #00bcd4;
-  border: 1px solid rgba(0, 188, 212, 0.5);
+  background: rgba(0, 255, 163, 0.12);
+  color: #00FFA3;
+  border: 1px solid rgba(0, 255, 163, 0.5);
   border-radius: 50%;
   width: 26px;
   height: 26px;
@@ -229,12 +230,13 @@
   top: 50%;
   transform: translateY(-50%);
   flex-shrink: 0;
-  transition: all 0.15s;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 #chzzk-timetable-inject-btn:hover {
-  background: rgba(0, 188, 212, 0.35);
-  border-color: #00bcd4;
+  background: rgba(0, 255, 163, 0.28);
+  border-color: #00FFA3;
+  box-shadow: 0 0 12px rgba(0, 255, 163, 0.45);
   transform: translateY(-50%) scale(1.1);
 }
 
@@ -242,7 +244,6 @@
   transform: translateY(-50%) scale(0.95);
 }
 
-/* 커스텀 툴팁 */
 #chzzk-timetable-inject-btn .inject-btn-icon {
   display: inline-flex;
   align-items: center;
@@ -250,16 +251,20 @@
   line-height: 1;
 }
 
-#chzzk-timetable-inject-btn .inject-btn-tooltip {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  background: linear-gradient(135deg, rgba(20, 30, 40, 0.98), rgba(0, 60, 75, 0.98));
+/* 커스텀 툴팁 — body에 fixed로 띄워 stacking context 회피 */
+#chzzk-timetable-inject-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  background: linear-gradient(135deg, rgba(15, 25, 22, 0.98), rgba(0, 55, 40, 0.98));
   color: #fff;
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(0, 188, 212, 0.45);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 188, 212, 0.1);
+  border: 1px solid rgba(0, 255, 163, 0.5);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(0, 255, 163, 0.12),
+    0 0 18px rgba(0, 255, 163, 0.18);
   font-family: 'Segoe UI', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
   white-space: nowrap;
   pointer-events: none;
@@ -267,61 +272,56 @@
   transform: translateY(-4px) scale(0.96);
   transform-origin: top right;
   transition: opacity 0.18s ease, transform 0.18s ease;
-  z-index: 1000002;
+  z-index: 2147483647; /* int32 max — 어떤 페이지 요소보다 위 */
   display: flex;
   flex-direction: column;
   gap: 2px;
   text-align: right;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  --arrow-left: auto;
 }
 
-#chzzk-timetable-inject-btn .inject-btn-tooltip::before {
-  content: '';
+/* JS가 너비를 측정할 때 일시적으로 보이지 않게 표시 */
+#chzzk-timetable-inject-tooltip.measuring {
+  visibility: hidden;
+  opacity: 0;
+  transform: none;
+  transition: none;
+}
+
+#chzzk-timetable-inject-tooltip .tooltip-arrow {
   position: absolute;
   top: -5px;
-  right: 8px;
+  left: var(--arrow-left, 50%);
   width: 10px;
   height: 10px;
-  background: linear-gradient(135deg, rgba(20, 30, 40, 0.98), rgba(0, 60, 75, 0.98));
-  border-left: 1px solid rgba(0, 188, 212, 0.45);
-  border-top: 1px solid rgba(0, 188, 212, 0.45);
+  margin-left: -5px;
+  background: linear-gradient(135deg, rgba(15, 25, 22, 0.98), rgba(0, 55, 40, 0.98));
+  border-left: 1px solid rgba(0, 255, 163, 0.5);
+  border-top: 1px solid rgba(0, 255, 163, 0.5);
   transform: rotate(45deg);
 }
 
-#chzzk-timetable-inject-btn .tooltip-brand {
+#chzzk-timetable-inject-tooltip .tooltip-brand {
   font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.6px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
   text-transform: uppercase;
-  color: #00bcd4;
+  color: #00FFA3;
   opacity: 0.95;
+  text-shadow: 0 0 6px rgba(0, 255, 163, 0.35);
 }
 
-#chzzk-timetable-inject-btn .tooltip-title {
+#chzzk-timetable-inject-tooltip .tooltip-title {
   font-size: 13px;
   font-weight: 500;
   color: #fff;
 }
 
-#chzzk-timetable-inject-btn:hover .inject-btn-tooltip,
-#chzzk-timetable-inject-btn:focus-visible .inject-btn-tooltip {
+#chzzk-timetable-inject-tooltip.visible {
   opacity: 1;
   transform: translateY(0) scale(1);
-  transition-delay: 0.08s;
-}
-
-/* fallback일 때는 좌상단에 있으므로 툴팁을 아래쪽 좌측 정렬로 */
-#chzzk-timetable-inject-btn.fallback-fixed .inject-btn-tooltip {
-  right: auto;
-  left: 0;
-  transform-origin: top left;
-  text-align: left;
-}
-
-#chzzk-timetable-inject-btn.fallback-fixed .inject-btn-tooltip::before {
-  right: auto;
-  left: 8px;
 }
 
 /* fallback: 제목 영역을 못 찾았을 때 fixed로 좌상단에 작게 */
@@ -332,9 +332,10 @@
   right: auto;
   transform: none;
   z-index: 999998;
-  background: rgba(0, 188, 212, 0.9);
-  color: white;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  background: rgba(0, 255, 163, 0.92);
+  color: #062b1f;
+  border-color: rgba(0, 255, 163, 0.95);
+  box-shadow: 0 2px 12px rgba(0, 255, 163, 0.45), 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 #chzzk-timetable-inject-btn.fallback-fixed:hover {

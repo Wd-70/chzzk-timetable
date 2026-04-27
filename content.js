@@ -202,6 +202,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // ============================================================
 
 const INJECT_BTN_ID = 'chzzk-timetable-inject-btn';
+const INJECT_TIP_ID = 'chzzk-timetable-inject-tooltip';
 let lastEvaluatedChannelId = null;
 
 /**
@@ -216,6 +217,8 @@ function extractLiveChannelId() {
 function removeInjectButton() {
   const el = document.getElementById(INJECT_BTN_ID);
   if (el) el.remove();
+  const tip = document.getElementById(INJECT_TIP_ID);
+  if (tip) tip.remove();
 }
 
 /**
@@ -255,15 +258,49 @@ function injectButton(timetable, retriesLeft = 10) {
   icon.textContent = '📅';
   btn.appendChild(icon);
 
-  const tip = document.createElement('span');
-  tip.className = 'inject-btn-tooltip';
+  // 툴팁은 stacking context를 벗어나기 위해 body에 fixed로 띄움
+  const tip = document.createElement('div');
+  tip.id = INJECT_TIP_ID;
   tip.innerHTML = '<span class="tooltip-brand">치지직 시간표</span>'
-    + '<span class="tooltip-title">이번 주 시간표 보기</span>';
-  btn.appendChild(tip);
+    + '<span class="tooltip-title">이번 주 시간표 보기</span>'
+    + '<span class="tooltip-arrow"></span>';
+  document.body.appendChild(tip);
+
+  const positionTip = () => {
+    const r = btn.getBoundingClientRect();
+    tip.classList.add('measuring');
+    const tw = tip.offsetWidth;
+    tip.classList.remove('measuring');
+    const margin = 8;
+    // 버튼 아래 + 우측 정렬 (버튼 우측 끝과 툴팁 우측 끝 정렬)
+    let left = r.right - tw;
+    if (left < margin) left = margin;
+    if (left + tw > window.innerWidth - margin) left = window.innerWidth - margin - tw;
+    const top = r.bottom + 10;
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+    // 화살표는 버튼 중심에 맞춤
+    const arrowLeft = r.left + r.width / 2 - left;
+    tip.style.setProperty('--arrow-left', `${Math.round(arrowLeft)}px`);
+  };
+
+  const showTip = () => {
+    positionTip();
+    tip.classList.add('visible');
+  };
+  const hideTip = () => tip.classList.remove('visible');
+
+  btn.addEventListener('mouseenter', showTip);
+  btn.addEventListener('mouseleave', hideTip);
+  btn.addEventListener('focus', showTip);
+  btn.addEventListener('blur', hideTip);
+  window.addEventListener('scroll', positionTip, { passive: true });
+  window.addEventListener('resize', positionTip);
 
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    hideTip();
     openTimetable(timetable.imageUrl, timetable.id);
   });
 
