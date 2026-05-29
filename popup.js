@@ -243,8 +243,16 @@ function setupAccountEventListeners() {
   // 관리자 페이지 링크
   document.getElementById('adminPageLink').addEventListener('click', (e) => {
     e.preventDefault();
-    chrome.runtime.openOptionsPage();
+    chrome.tabs.create({ url: chrome.runtime.getURL('admin.html') });
   });
+
+  // 외부 사이트 업로드 설정 진입 (안내 화면에서만 표시되지만 항상 바인딩)
+  const settingsBtn = document.getElementById('openSettingsBtn');
+  if (settingsBtn) {
+    settingsBtn.addEventListener('click', () => {
+      chrome.runtime.openOptionsPage();
+    });
+  }
 
   // 계정 모달 닫기
   document.getElementById('closeAccountModal').addEventListener('click', () => {
@@ -716,35 +724,39 @@ async function loadGroupTabs() {
       loadingDiv.textContent = '⏳';
       container.appendChild(loadingDiv);
 
-      // 채널 정보 가져오기 (비동기)
-      getChannelInfo(channelId).then(channelInfo => {
+      // 1단계: 기본 정보(이름/이미지)로 뱃지 즉시 표시 + 클릭 핸들러 등록
+      getChannelBasicInfo(channelId).then(basic => {
+        if (loadingDiv.parentNode !== container) return;
+
         const img = document.createElement('img');
-        img.src = channelInfo.imageUrl;
-        img.alt = channelInfo.name;
-        img.title = `${channelInfo.name}${channelInfo.isLive ? ' 🔴 LIVE' : ''}`;
-        img.className = 'group-tab';
+        if (basic.imageUrl) img.src = basic.imageUrl;
+        img.alt = basic.name;
+        img.title = basic.name;
+        img.className = 'group-tab offline'; // live 상태 도착 전까지는 오프라인 가정
         img.dataset.channelId = channelId;
 
-        // 방송 중이 아니면 흑백 처리
-        if (!channelInfo.isLive) {
-          img.classList.add('offline');
-        }
-
-        // 현재 채널이면 active 클래스 추가
         if (channelId === currentChannelId) {
           img.classList.add('active');
         }
 
-        // 클릭 이벤트
         img.addEventListener('click', () => {
           switchChannel(channelId);
         });
 
-        // 로딩 표시를 프로필 이미지로 교체
         container.replaceChild(img, loadingDiv);
+
+        // 2단계: 라이브 상태는 별도 비동기 — 늦거나 timeout이어도 뱃지/클릭은 이미 동작
+        getChannelLiveStatus(channelId).then(isLive => {
+          if (isLive) {
+            img.classList.remove('offline');
+            img.title = `${basic.name} 🔴 LIVE`;
+          }
+        });
       }).catch(error => {
         console.error(`채널 정보 로드 실패 (${channelId}):`, error);
-        container.removeChild(loadingDiv);
+        if (loadingDiv.parentNode === container) {
+          container.removeChild(loadingDiv);
+        }
       });
     }
 

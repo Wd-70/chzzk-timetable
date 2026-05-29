@@ -16,14 +16,18 @@
       "128": "images/icon128.png"
     }
   },
-  "options_page": "admin.html",
-  "permissions": ["storage", "activeTab", "clipboardRead"],
+  "options_page": "settings.html",
+  "permissions": ["storage", "activeTab", "clipboardRead", "scripting", "contextMenus"],
   "host_permissions": [
     "https://chzzk.naver.com/*",
     "https://api.chzzk.naver.com/*",
     "https://*.googleapis.com/*",
     "https://*.firebaseio.com/*",
     "https://*.firebaseapp.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
   ],
   "background": {
     "service_worker": "background.js"

@@ -36,10 +36,11 @@ async function ensureAuthenticated() {
  */
 async function getTimetables(channelId, weekStartCompact) {
   // 캐시 확인
+  // 빈 결과는 캐시를 신뢰하지 않음 (다른 사용자가 등록했을 때 즉시 반영되게)
   const cacheKey = `timetables_${channelId}_${weekStartCompact}`;
   const cached = await getCache(cacheKey, 60 * 60 * 1000); // 1시간 캐시
 
-  if (cached) {
+  if (cached && cached.length > 0) {
     console.log('📦 캐시에서 시간표 로드:', cached.length, '개');
     return cached;
   }
@@ -728,6 +729,26 @@ async function deleteStreamerGroup(groupId) {
   } catch (error) {
     console.error('❌ 그룹 삭제 실패:', error);
     return false;
+  }
+}
+
+/**
+ * 내가 업로드한 시간표의 채널 ID 목록을 distinct로 반환.
+ * 외부 사이트 업로드 기능에서 채널 자동 추천에 사용.
+ */
+async function getMyUploadedChannelIds(uid) {
+  if (!uid) return [];
+  try {
+    const snapshot = await db.collection('timetables').where('uid', '==', uid).get();
+    const set = new Set();
+    snapshot.forEach(doc => {
+      const ch = doc.data().ch;
+      if (ch) set.add(ch);
+    });
+    return Array.from(set);
+  } catch (error) {
+    console.error('❌ 내 업로드 채널 목록 조회 실패:', error);
+    return [];
   }
 }
 

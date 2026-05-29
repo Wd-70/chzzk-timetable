@@ -358,6 +358,38 @@
         margin-bottom: 0;
       }
 
+      .guide-settings {
+        margin-top: 20px;
+        padding: 16px;
+        background: #14181a;
+        border: 1px solid rgba(0, 255, 163, 0.18);
+        border-radius: 8px;
+      }
+
+      .guide-settings-btn {
+        background: rgba(0, 255, 163, 0.12);
+        color: #00ffa3;
+        border: 1px solid rgba(0, 255, 163, 0.5);
+        border-radius: 6px;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        width: 100%;
+      }
+
+      .guide-settings-btn:hover {
+        background: rgba(0, 255, 163, 0.18);
+      }
+
+      .guide-settings-hint {
+        font-size: 11.5px;
+        color: #888;
+        margin: 10px 0 0;
+        text-align: center;
+        line-height: 1.5;
+      }
+
       /* Buy me a coffee 버튼 */
       .bmc-button {
         display: inline-flex;
@@ -671,6 +703,10 @@
             <li>✨ 이 확장 프로그램 아이콘을 다시 클릭하세요</li>
             <li>📅 시간표를 확인하거나 새로 등록할 수 있습니다!</li>
           </ol>
+        </div>
+        <div class="guide-settings">
+          <button id="openSettingsBtn" class="guide-settings-btn">⚙ 외부 사이트 업로드 설정</button>
+          <p class="guide-settings-hint">설정 페이지에서 켜면 어떤 사이트에서든 이미지를 Alt+클릭으로 등록할 수 있습니다.</p>
         </div>
       </div>
 

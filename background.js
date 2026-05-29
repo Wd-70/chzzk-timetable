@@ -9,6 +9,12 @@
 // 메시지 API:
 // - { action: 'incrementViewCount', timetableId } → { counted: bool }
 // - { action: 'getTopTimetable', channelId, weekStart, weekEnd } → { timetable | null }
+// - { action: 'uploadExternal', channelId, imageUrl, weekStart, weekEnd } → { success: bool, id?, error? }
+// - { action: 'refreshUploadedChannels' } → { channelIds: string[] }
+// - { action: 'registerExternalUpload' } → { ok: bool, error? }
+// - { action: 'unregisterExternalUpload' } → { ok: bool, error? }
+// - { action: 'fetchImageDataUrl', url } → { dataUrl | null, error? }
+// - { action: 'fetchChannelBasic', channelId } → { id, name, imageUrl | null }
 
 importScripts(
   "firebase-sdk/firebase-app-compat.js",
@@ -165,6 +171,286 @@ async function incrementViewCountUseCase(timetableId) {
 }
 
 /**
+ * 외부 사이트(Alt+Click)에서 시간표 업로드
+ * - 이미지 URL의 query/fragment 제거 (popup의 업로드 정책과 동일)
+ * - Firestore 보안 규칙은 인증만 요구
+ */
+function normalizeImageUrl(url) {
+  return String(url).split("?")[0].split("#")[0];
+}
+
+async function uploadExternalTimetableUseCase({
+  channelId,
+  imageUrl,
+  weekStart,
+  weekEnd,
+}) {
+  if (!channelId || !imageUrl || !weekStart || !weekEnd) {
+    return { success: false, error: "missing-params" };
+  }
+  try {
+    const user = await ensureAuth();
+    const docRef = await db.collection("timetables").add({
+      ch: channelId,
+      img: normalizeImageUrl(imageUrl),
+      ws: weekStart,
+      we: weekEnd,
+      uid: user.uid,
+      at: Date.now(),
+      l: 0,
+      d: 0,
+      h: false,
+      r: false,
+      vc: 0,
+    });
+    // 본인 디바이스의 빈 캐시(있다면)를 비워 popup이 즉시 새로 조회하도록
+    await chrome.storage.local
+      .remove(`timetables_${channelId}_${weekStart}`)
+      .catch(() => {});
+    console.log("📤 외부 사이트 업로드 성공:", docRef.id);
+    return { success: true, id: docRef.id };
+  } catch (error) {
+    console.error("❌ 외부 사이트 업로드 실패:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * 내가 업로드한 채널 ID 목록을 Firestore에서 가져와 storage에 캐싱
+ */
+async function refreshUploadedChannelsUseCase() {
+  try {
+    const user = await ensureAuth();
+    const snapshot = await db
+      .collection("timetables")
+      .where("uid", "==", user.uid)
+      .get();
+    const set = new Set();
+    snapshot.forEach((doc) => {
+      const ch = doc.data().ch;
+      if (ch) set.add(ch);
+    });
+    const channelIds = Array.from(set);
+
+    // channel-directory의 auto 필드 갱신
+    const stored = await chrome.storage.local.get("channelDirectory");
+    const dir = stored.channelDirectory || {
+      auto: [],
+      manual: [],
+      lastFetchedAt: 0,
+    };
+    dir.auto = channelIds;
+    dir.lastFetchedAt = Date.now();
+    await chrome.storage.local.set({ channelDirectory: dir });
+
+    return { channelIds };
+  } catch (error) {
+    console.error("❌ 업로드 채널 새로고침 실패:", error);
+    return { channelIds: [], error: error.message };
+  }
+}
+
+/**
+ * 외부 사이트의 CSP connect-src를 우회하기 위해 채널 정보 API도 background에서 fetch
+ */
+const channelBasicCache = new Map();
+
+async function fetchChannelBasicUseCase(channelId) {
+  if (!channelId) return { id: "", name: "", imageUrl: null };
+  if (channelBasicCache.has(channelId)) {
+    return channelBasicCache.get(channelId);
+  }
+  try {
+    const resp = await fetch(
+      `https://api.chzzk.naver.com/service/v1/channels/${channelId}`
+    );
+    if (!resp.ok) throw new Error("not ok: " + resp.status);
+    const data = await resp.json();
+    const name =
+      data.content?.channelName ||
+      data.content?.channel?.channelName ||
+      channelId;
+    const imageUrl =
+      data.content?.channelImageUrl ||
+      data.content?.channel?.channelImageUrl ||
+      null;
+    const info = { id: channelId, name, imageUrl };
+    channelBasicCache.set(channelId, info);
+    return info;
+  } catch (error) {
+    console.warn("채널 기본 정보 조회 실패:", channelId, error);
+    return { id: channelId, name: channelId, imageUrl: null };
+  }
+}
+
+/**
+ * 외부 사이트 CSP를 우회하기 위해 background에서 이미지를 fetch해 data URL로 반환.
+ * - 메모리 캐시 (서비스 워커가 살아있는 동안만)
+ */
+const imageDataUrlCache = new Map();
+
+async function fetchImageAsDataUrlUseCase(url) {
+  if (!url) return { dataUrl: null, error: "no-url" };
+  if (imageDataUrlCache.has(url)) {
+    return { dataUrl: imageDataUrlCache.get(url) };
+  }
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("fetch failed: " + response.status);
+    const blob = await response.blob();
+    const buffer = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    for (let i = 0; i < bytes.byteLength; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    const base64 = btoa(binary);
+    const mime = blob.type || "image/jpeg";
+    const dataUrl = `data:${mime};base64,${base64}`;
+    imageDataUrlCache.set(url, dataUrl);
+    return { dataUrl };
+  } catch (error) {
+    console.warn("이미지 fetch 실패:", url, error);
+    return { dataUrl: null, error: error.message };
+  }
+}
+
+// ============================================================
+// 우클릭 컨텍스트 메뉴 (외부 업로드 토글과 동기화)
+// ============================================================
+
+const CONTEXT_MENU_ID = "chzzk-tt-upload-image";
+
+function createUploadContextMenu() {
+  // 이미 있으면 무시 (중복 생성 오류 방지)
+  chrome.contextMenus.create(
+    {
+      id: CONTEXT_MENU_ID,
+      title: "치지직 시간표로 등록",
+      contexts: ["image"],
+      documentUrlPatterns: ["<all_urls>"],
+    },
+    () => {
+      // lastError가 있어도 무시 (이미 등록되어 있을 때 발생)
+      void chrome.runtime.lastError;
+    }
+  );
+}
+
+function removeUploadContextMenu() {
+  chrome.contextMenus.remove(CONTEXT_MENU_ID, () => {
+    void chrome.runtime.lastError;
+  });
+}
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== CONTEXT_MENU_ID) return;
+  if (!info.srcUrl || !tab?.id) return;
+  chrome.tabs
+    .sendMessage(
+      tab.id,
+      { action: "showUploadModal", imageUrl: info.srcUrl },
+      { frameId: 0 }
+    )
+    .catch(() => {});
+});
+
+/**
+ * 메인 토글 + 컨텍스트 메뉴 토글 둘 다 ON일 때만 메뉴 생성
+ */
+async function syncContextMenu() {
+  const stored = await chrome.storage.local.get([
+    "externalUploadEnabled",
+    "externalUploadContextMenuEnabled",
+  ]);
+  const enabled = !!stored.externalUploadEnabled;
+  const ctxEnabled = stored.externalUploadContextMenuEnabled !== false;
+  if (enabled && ctxEnabled) {
+    createUploadContextMenu();
+  } else {
+    removeUploadContextMenu();
+  }
+}
+
+// settings에서 토글 변경 시 즉시 반영
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (
+    changes.externalUploadEnabled ||
+    changes.externalUploadContextMenuEnabled
+  ) {
+    syncContextMenu();
+  }
+});
+
+// ============================================================
+// 외부 사이트 content script 동적 등록
+// ============================================================
+
+const EXTERNAL_SCRIPT_ID = "external-upload";
+
+async function registerExternalUploadScript() {
+  try {
+    const existing = await chrome.scripting.getRegisteredContentScripts({
+      ids: [EXTERNAL_SCRIPT_ID],
+    });
+    if (existing.length > 0) {
+      await chrome.scripting.unregisterContentScripts({
+        ids: [EXTERNAL_SCRIPT_ID],
+      });
+    }
+    await chrome.scripting.registerContentScripts([
+      {
+        id: EXTERNAL_SCRIPT_ID,
+        matches: ["<all_urls>"],
+        excludeMatches: ["https://chzzk.naver.com/*"],
+        js: ["channel-directory.js", "external-upload.js"],
+        css: ["external-upload.css"],
+        runAt: "document_idle",
+        allFrames: true,
+      },
+    ]);
+    syncContextMenu();
+    console.log("✅ external-upload 스크립트 등록");
+    return { ok: true };
+  } catch (error) {
+    console.error("❌ external-upload 등록 실패:", error);
+    return { ok: false, error: error.message };
+  }
+}
+
+async function unregisterExternalUploadScript() {
+  try {
+    await chrome.scripting.unregisterContentScripts({
+      ids: [EXTERNAL_SCRIPT_ID],
+    });
+  } catch (e) {
+    // 미등록 상태 등 — 무시
+  }
+  removeUploadContextMenu();
+  return { ok: true };
+}
+
+// 시작 시 권한 보유 + 토글 ON이면 등록 보장 (브라우저 재시작 등 복구)
+async function syncExternalUploadRegistration() {
+  try {
+    const { externalUploadEnabled } = await chrome.storage.local.get(
+      "externalUploadEnabled"
+    );
+    if (!externalUploadEnabled) return;
+    const has = await chrome.permissions.contains({
+      origins: ["https://*/*", "http://*/*"],
+    });
+    if (!has) return;
+    await registerExternalUploadScript();
+  } catch (e) {
+    console.warn("외부 업로드 등록 동기화 실패:", e);
+  }
+}
+
+chrome.runtime.onStartup.addListener(syncExternalUploadRegistration);
+
+/**
  * 라이브 화면 인젝션 버튼용: 채널의 이번주 top 시간표
  */
 async function getTopTimetableUseCase(channelId, weekStart, weekEnd) {
@@ -217,6 +503,50 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // async
   }
 
+  if (message.action === "uploadExternal") {
+    uploadExternalTimetableUseCase(message).then(sendResponse);
+    return true;
+  }
+
+  // iframe에서 Alt+Click이 감지되면 top frame으로 라우팅 (iframe 안에 모달을 띄우면 잘리므로)
+  if (message.action === "openExternalUploadModal") {
+    const tabId = sender.tab?.id;
+    if (tabId != null) {
+      chrome.tabs.sendMessage(
+        tabId,
+        { action: "showUploadModal", imageUrl: message.imageUrl },
+        { frameId: 0 }
+      ).catch(() => {});
+    }
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message.action === "refreshUploadedChannels") {
+    refreshUploadedChannelsUseCase().then(sendResponse);
+    return true;
+  }
+
+  if (message.action === "registerExternalUpload") {
+    registerExternalUploadScript().then(sendResponse);
+    return true;
+  }
+
+  if (message.action === "unregisterExternalUpload") {
+    unregisterExternalUploadScript().then(sendResponse);
+    return true;
+  }
+
+  if (message.action === "fetchImageDataUrl") {
+    fetchImageAsDataUrlUseCase(message.url).then(sendResponse);
+    return true;
+  }
+
+  if (message.action === "fetchChannelBasic") {
+    fetchChannelBasicUseCase(message.channelId).then(sendResponse);
+    return true;
+  }
+
   return false;
 });
 
@@ -228,6 +558,11 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     });
     console.log("치지직 시간표 확장 프로그램 설치 완료");
   }
+  // 업데이트/재설치 후에도 토글이 켜져 있고 권한이 있으면 스크립트 등록 복구
+  syncExternalUploadRegistration();
 });
+
+// service worker 평가 시 외부 업로드 등록을 새 매개변수(allFrames 등)로 갱신
+syncExternalUploadRegistration();
 
 console.log("✅ 치지직 시간표 background 로드됨");

@@ -365,16 +365,25 @@ function getFriendlyErrorMessage(error) {
   return errorMessages[code] || `오류가 발생했습니다: ${error.message}`;
 }
 
-// 채널 정보 캐시
+// 채널 기본 정보 캐시 (이름/이미지) — 변동성 낮음
 const channelInfoCache = new Map();
+const LIVE_STATUS_TIMEOUT_MS = 2500;
+
+async function fetchWithTimeout(url, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
- * 치지직 API를 통해 채널 정보 가져오기
- * @param {string} channelId - 채널 ID
- * @returns {Promise<{id: string, name: string, imageUrl: string|null}>}
+ * 채널 기본 정보(이름/이미지)만 가져오기. 변동성이 낮아 캐시 영구 보관.
+ * 실패 시 fallback을 반환하되 캐시에는 저장하지 않아 다음 호출에서 재시도 가능.
  */
-async function getChannelInfo(channelId) {
-  // 캐시 확인
+async function getChannelBasicInfo(channelId) {
   if (channelInfoCache.has(channelId)) {
     return channelInfoCache.get(channelId);
   }
@@ -386,45 +395,58 @@ async function getChannelInfo(channelId) {
     }
 
     const data = await response.json();
-    console.log('📺 채널 API 응답:', channelId, data);
-
-    // 응답 구조 확인 및 파싱
     let channelName = channelId;
     if (data.content) {
       channelName = data.content.channelName || data.content.channel?.channelName || channelId;
     }
 
-    const channelInfo = {
+    const info = {
       id: channelId,
       name: channelName,
-      imageUrl: data.content?.channelImageUrl || data.content?.channel?.channelImageUrl || null,
-      isLive: false // 기본값
+      imageUrl: data.content?.channelImageUrl || data.content?.channel?.channelImageUrl || null
     };
 
-    // 방송 상태 확인 (별도 API 호출)
-    try {
-      const liveResponse = await fetch(`https://api.chzzk.naver.com/service/v2/channels/${channelId}/live-detail`);
-      if (liveResponse.ok) {
-        const liveData = await liveResponse.json();
-        channelInfo.isLive = liveData.content?.status === 'OPEN';
-        console.log(`📡 방송 상태 (${channelId}):`, channelInfo.isLive ? 'LIVE' : 'OFFLINE');
-      }
-    } catch (liveError) {
-      console.warn('방송 상태 조회 실패:', channelId, liveError);
-    }
-
-    console.log('✅ 파싱된 채널 정보:', channelInfo);
-
-    // 캐시 저장
-    channelInfoCache.set(channelId, channelInfo);
-    return channelInfo;
+    channelInfoCache.set(channelId, info);
+    return info;
   } catch (error) {
-    console.error('채널 정보 조회 오류:', channelId, error);
-    // 실패 시 ID만 반환
-    const fallback = { id: channelId, name: channelId, imageUrl: null };
-    channelInfoCache.set(channelId, fallback);
-    return fallback;
+    console.error('채널 기본 정보 조회 오류:', channelId, error);
+    return { id: channelId, name: channelId, imageUrl: null };
   }
+}
+
+/**
+ * 채널 라이브 상태만 가져오기. timeout(기본 2.5s) 시 false로 폴백.
+ * 변동성이 높아 캐시하지 않음.
+ */
+async function getChannelLiveStatus(channelId, timeoutMs = LIVE_STATUS_TIMEOUT_MS) {
+  try {
+    const resp = await fetchWithTimeout(
+      `https://api.chzzk.naver.com/service/v2/channels/${channelId}/live-detail`,
+      timeoutMs
+    );
+    if (!resp.ok) return false;
+    const data = await resp.json();
+    return data.content?.status === 'OPEN';
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      console.warn('방송 상태 timeout:', channelId);
+    } else {
+      console.warn('방송 상태 조회 실패:', channelId, error);
+    }
+    return false;
+  }
+}
+
+/**
+ * 기본 정보 + 라이브 상태를 합쳐 반환 (기존 API 유지).
+ * 두 호출은 병렬. live-detail은 자체 timeout이 있어 전체가 hang하지 않음.
+ */
+async function getChannelInfo(channelId) {
+  const [basic, isLive] = await Promise.all([
+    getChannelBasicInfo(channelId),
+    getChannelLiveStatus(channelId)
+  ]);
+  return { ...basic, isLive };
 }
 
 console.log('✅ Utils loaded');

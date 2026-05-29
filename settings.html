@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>치지직 시간표 설정</title>
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>치지직 시간표 설정</h1>
+        <p class="subtitle">외부 사이트 업로드 기능을 켜면, 어떤 사이트에서든 이미지를 <kbd>Alt</kbd>+클릭으로 시간표에 등록할 수 있습니다.</p>
+      </header>
+
+      <section class="card">
+        <div class="toggle-row">
+          <div>
+            <h2>외부 사이트 업로드</h2>
+            <p class="muted">이 기능을 켜면 모든 웹사이트에 대한 접근 권한을 요청합니다. 권한은 언제든 끌 수 있습니다. 켜진 동안 이미지 우클릭 메뉴에 "치지직 시간표로 등록"이 표시됩니다.</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="externalToggle" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div id="toggleStatus" class="status-line"></div>
+
+        <div id="triggerSection" class="sub-section">
+          <div class="sub-section-title">사용 방법</div>
+          <p class="muted">활성화할 트리거를 선택하세요. 적어도 하나는 켜져 있어야 등록 창을 열 수 있습니다.</p>
+
+          <div class="trigger-row">
+            <div>
+              <div class="trigger-name">단축키 + 클릭</div>
+              <div class="trigger-hint" id="shortcutHint">설정한 조합키를 누른 채로 이미지를 클릭</div>
+            </div>
+            <label class="switch switch-small">
+              <input type="checkbox" id="shortcutToggle" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="trigger-row">
+            <div>
+              <div class="trigger-name">이미지 우클릭 메뉴</div>
+              <div class="trigger-hint">이미지에서 우클릭 → "치지직 시간표로 등록"</div>
+            </div>
+            <label class="switch switch-small">
+              <input type="checkbox" id="contextMenuToggle" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <p id="triggerWarning" class="modifier-warning"></p>
+        </div>
+
+        <div id="shortcutSection" class="sub-section">
+          <div class="sub-section-title">단축키 조합</div>
+          <p class="muted">단축키 + 클릭 사용 시 어떤 조합키를 사용할지 선택합니다.</p>
+          <div class="modifier-row">
+            <label class="modifier-chip">
+              <input type="checkbox" id="modAlt" />
+              <span>Alt</span>
+            </label>
+            <label class="modifier-chip">
+              <input type="checkbox" id="modCtrl" />
+              <span>Ctrl</span>
+            </label>
+            <label class="modifier-chip">
+              <input type="checkbox" id="modShift" />
+              <span>Shift</span>
+            </label>
+            <span class="plus">+</span>
+            <span class="click-label">Click</span>
+          </div>
+          <p id="modWarning" class="modifier-warning"></p>
+        </div>
+      </section>
+
+      <section class="card" id="channelSection">
+        <div class="section-header">
+          <h2>등록 가능한 채널</h2>
+          <button id="refreshAuto" class="btn-ghost" title="내가 업로드한 채널 새로고침">⟳ 자동 목록 새로고침</button>
+        </div>
+        <p class="muted">자동 목록은 내가 시간표를 등록한 적이 있는 채널입니다. 수동 추가는 직접 등록한 채널입니다.</p>
+
+        <div class="add-row">
+          <input id="addChannelInput" type="text" placeholder="치지직 채널 URL 또는 ID 입력" />
+          <button id="addChannelBtn" class="btn-primary">+ 추가</button>
+        </div>
+        <div id="addPreview" class="add-preview"></div>
+        <div id="addError" class="error-line"></div>
+
+        <h3 class="list-title">수동 추가</h3>
+        <div id="manualList" class="channel-list">
+          <div class="empty">아직 수동 추가한 채널이 없습니다.</div>
+        </div>
+
+        <h3 class="list-title">자동 (내가 업로드한 채널)</h3>
+        <div id="autoList" class="channel-list">
+          <div class="empty">아직 업로드한 시간표가 없습니다.</div>
+        </div>
+
+        <div id="hiddenSection" style="display: none;">
+          <div class="list-title-row">
+            <h3 class="list-title">감춘 채널 <span id="hiddenCount" class="muted-inline"></span></h3>
+            <button id="restoreAllHidden" class="btn-ghost">전체 복원</button>
+          </div>
+          <div id="hiddenList" class="channel-list"></div>
+        </div>
+      </section>
+
+      <footer class="muted">
+        설정은 자동 저장됩니다. 권한을 끄면 모든 사이트 접근 권한이 즉시 회수됩니다.
+      </footer>
+    </div>
+
+    <script src="firebase-sdk/firebase-app-compat.js"></script>
+    <script src="firebase-sdk/firebase-auth-compat.js"></script>
+    <script src="firebase-sdk/firebase-firestore-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="utils.js"></script>
+    <script src="firebase-service.js"></script>
+    <script src="channel-directory.js"></script>
+    <script src="settings.js"></script>
+  </body>
+</html>
