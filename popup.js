@@ -254,6 +254,18 @@ function setupAccountEventListeners() {
     });
   }
 
+  // 라이브 페이지 시간표 버튼 표시 토글
+  const injectToggle = document.getElementById('injectToggle');
+  if (injectToggle) {
+    chrome.storage.local.get('injectButtonEnabled').then((res) => {
+      // 저장값이 없으면 기본 ON
+      injectToggle.checked = res.injectButtonEnabled !== false;
+    });
+    injectToggle.addEventListener('change', () => {
+      chrome.storage.local.set({ injectButtonEnabled: injectToggle.checked });
+    });
+  }
+
   // 계정 모달 닫기
   document.getElementById('closeAccountModal').addEventListener('click', () => {
     closeAccountModal();

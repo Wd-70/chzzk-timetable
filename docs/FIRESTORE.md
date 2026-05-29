@@ -1,6 +1,6 @@
 # Firestore 데이터 모델
 
-> 현재 버전: v1.3.1
+> 현재 버전: v1.4.0
 > 권위 있는 보안 규칙 원본은 저장소 루트의 [`firestore.rules`](../firestore.rules)
 
 ---

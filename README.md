@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.1-blue.svg)
+![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 치지직 스트리머의 주간 방송 시간표를 커뮤니티와 함께 공유하고 확인하는 Chrome 확장 프로그램

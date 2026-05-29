@@ -1,6 +1,6 @@
 # 개발 가이드
 
-> 현재 버전: v1.3.1
+> 현재 버전: v1.4.0
 
 ## 1. 환경 설정
 
@@ -79,14 +79,16 @@ chrome://extensions/ → 개발자 모드 ON → "압축해제된 확장 프로�
 2. 다음 항목만 ZIP으로 묶는다:
    - `manifest.json`
    - `popup.{html,js,css}`
+   - `settings.{html,js,css}`
    - `admin.{html,js,css}`, `admin-config.js`
    - `content.{js,css}`
+   - `external-upload.{js,css}`, `channel-directory.js`
    - `background.js`
    - `firebase-config.js`, `firebase-service.js`
    - `utils.js`
    - `privacy.html`
    - `firebase-sdk/`, `images/`
-3. 제외: `.git/`, `*.md`, `docs/`, `firestore.rules`, `firebase-config.example.js`, `node_modules/`.
+3. 제외: `.git/`, `*.md`, `docs/`, `releases/`, `firestore.rules`, `firebase-config.example.js`, `node_modules/`.
 
 ### 3.2 업로드
 
@@ -102,18 +104,21 @@ chrome://extensions/ → 개발자 모드 ON → "압축해제된 확장 프로�
 | 개인정보 처리방침 URL | https://wd-70.github.io/chzzk-timetable/privacy.html |
 | 원격 코드 사용 | 아니요 (Firebase SDK는 로컬 포함) |
 
-스토어 상세 설명 본문은 저장소 루트의 [`STORE_DESCRIPTION.txt`](../STORE_DESCRIPTION.txt) 사용.
+스토어 상세 설명 본문은 [`docs/STORE_DESCRIPTION.txt`](STORE_DESCRIPTION.txt) 사용.
 
 ### 3.3 권한 사용 사유 (재사용)
 
 | 권한 | 사유 |
 |---|---|
-| `storage` | 캐시(시간표/투표) 및 throttle 상태 저장 |
+| `storage` | 캐시(시간표/투표) 및 throttle 상태, 채널 디렉토리·외부 업로드 설정 저장 |
 | `activeTab` | 현재 탭의 치지직 채널 ID 식별 |
 | `clipboardRead` | 등록 화면 "붙여넣기" 버튼에서 클립보드 URL 읽기 |
+| `scripting` | 외부 사이트 업로드 기능 ON 시 content script 동적 등록/해제 |
+| `contextMenus` | 외부 사이트 이미지 우클릭 "치지직 시간표로 등록" 메뉴 |
 | `host_permissions: chzzk.naver.com/*` | 라이브 페이지 인젝션 + 채널 페이지 식별 |
 | `host_permissions: api.chzzk.naver.com/*` | 채널 이름 조회 |
 | `host_permissions: googleapis.com/*`, `firebaseio.com/*`, `firebaseapp.com/*` | Firebase 통신 |
+| `optional_host_permissions: <all_urls>` | 외부 사이트 업로드 기능(선택). 사용자가 옵션에서 켤 때만 동적 요청, 끄면 즉시 회수 |
 
 ### 3.4 스크린샷
 

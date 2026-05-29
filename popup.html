@@ -390,6 +390,29 @@
         line-height: 1.5;
       }
 
+      /* 표시 설정 토글 */
+      .pref-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 12px;
+        color: #aaa;
+        cursor: pointer;
+        margin: 0 0 12px 0;
+        user-select: none;
+      }
+
+      .pref-toggle input {
+        accent-color: #00FFA3;
+        cursor: pointer;
+        margin: 0;
+      }
+
+      .pref-toggle:hover {
+        color: #ddd;
+      }
+
       /* Buy me a coffee 버튼 */
       .bmc-button {
         display: inline-flex;
@@ -795,6 +818,10 @@
 
       <!-- 푸터 -->
       <div class="footer" style="margin-top: 20px; padding-top: 10px; border-top: 1px solid #222;">
+        <label class="pref-toggle" for="injectToggle">
+          <input type="checkbox" id="injectToggle" />
+          <span>라이브 페이지에 시간표 버튼 표시</span>
+        </label>
         <div class="footer-links">
           <p style="font-size: 12px; color: #999; text-align: center; margin: 0;">
             <a href="#" id="backupCodeLink" style="color: #00bcd4;">내 계정 ID</a>

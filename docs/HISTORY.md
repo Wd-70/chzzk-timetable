@@ -1,5 +1,18 @@
 # 변경 이력
 
+## v1.4.0 (2026-05-29)
+
+- 외부 사이트 업로드 기능 — 옵션 페이지(`settings.html`)에서 켜면 `<all_urls>` 권한을 동적 요청하고 `external-upload` content script를 동적 등록(`chrome.scripting`, `allFrames`)
+  - 어떤 사이트에서든 이미지를 단축키+클릭 또는 우클릭 메뉴(`contextMenus`)로 시간표 등록
+  - 채널 디렉토리(`channel-directory.js`): 내 업로드 이력 자동 수집 + 수동 추가/감춤, `chrome.storage.local` 관리
+  - 업로드 모달: 프로필 배지로 채널 선택, 좌우 화살표로 주차 선택(지난 2주~다음 주)
+  - 단축키 조합(Alt/Ctrl/Shift) 사용자화, 단축키/우클릭 트리거 개별 ON/OFF
+  - 외부 사이트 CSP 우회: 채널 정보/이미지 fetch를 background 경유로 처리
+- 옵션 페이지를 관리자 페이지(`admin.html`)에서 설정 페이지(`settings.html`)로 분리. 관리자 페이지는 팝업에서 `chrome.tabs.create`로 진입
+- 그룹 탭 프로필 로딩 수정 — `getChannelInfo`를 기본 정보/라이브 상태로 분리하고 live-detail에 timeout(2.5s) 적용. 첫 멤버 뱃지가 모래시계로 멈추던 문제 해결
+- 빈 시간표 결과는 캐시를 신뢰하지 않도록 변경 — 타 사용자의 신규 등록이 즉시 반영
+- 아이콘 교체 (달력+시계 글리프, 민트 그린 타일)
+
 ## v1.3.1 (2026-04-28)
 
 - 라이브 페이지 인젝션 버튼 + 커스텀 툴팁 (치지직 그린 #00FFA3, body 분리 fixed로 stacking context 회피)

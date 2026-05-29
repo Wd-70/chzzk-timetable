@@ -328,6 +328,14 @@ function injectButton(timetable, retriesLeft = 10) {
  * 있으면 floating 버튼 인젝션, 없으면 제거
  */
 async function evaluateInjectButton() {
+  // 표시 설정 확인 (기본 ON). 꺼져 있으면 버튼을 만들지 않음
+  const { injectButtonEnabled } = await chrome.storage.local.get('injectButtonEnabled');
+  if (injectButtonEnabled === false) {
+    removeInjectButton();
+    lastEvaluatedChannelId = null;
+    return;
+  }
+
   const channelId = extractLiveChannelId();
   if (!channelId) {
     removeInjectButton();
@@ -386,6 +394,14 @@ function watchUrlChanges() {
   // 안전망: 5초마다 체크 (history API 우회 케이스)
   setInterval(check, 5000);
 }
+
+// 표시 설정이 바뀌면 즉시 반영 (페이지 새로고침 불필요)
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.injectButtonEnabled) return;
+  // 다시 평가하도록 캐시 초기화 후 재평가
+  lastEvaluatedChannelId = null;
+  evaluateInjectButton();
+});
 
 // 초기 평가 + URL 변경 감지 시작
 evaluateInjectButton();

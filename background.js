@@ -550,12 +550,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return false;
 });
 
-// 확장 프로그램 설치 시 기본 설정 초기화
-chrome.runtime.onInstalled.addListener(async (details) => {
+// 확장 프로그램 설치 시 초기화
+chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
-    await chrome.storage.sync.set({
-      showButtonOnPage: true,
-    });
+    // 인젝션 버튼은 키 부재 시 기본 ON으로 동작하므로 별도 시드 불필요
     console.log("치지직 시간표 확장 프로그램 설치 완료");
   }
   // 업데이트/재설치 후에도 토글이 켜져 있고 권한이 있으면 스크립트 등록 복구
