@@ -60,7 +60,7 @@
     } catch (e) {
       // 무시
     }
-    return { id: channelId, name: channelId, imageUrl: null };
+    return { id: channelId, name: channelId, imageUrl: null, found: false };
   }
 
   // 외부 사이트 CSP가 외부 도메인 이미지를 막아도 표시되도록 background로 우회.
@@ -179,10 +179,12 @@
           <div class="chzzk-tt-form">
             <label class="chzzk-tt-label">채널 선택</label>
             <div class="chzzk-tt-channel-badges"></div>
+            <div class="chzzk-tt-selected"></div>
 
             <div class="chzzk-tt-or">또는 직접 입력</div>
             <div class="chzzk-tt-channel-input-row">
               <input class="chzzk-tt-channel-input" type="text" placeholder="치지직 URL 또는 채널 ID" />
+              <button class="chzzk-tt-channel-confirm" type="button">선택</button>
             </div>
             <div class="chzzk-tt-channel-preview"></div>
 
@@ -210,6 +212,10 @@
       pickedChannelId: null,
       manualChannelId: null,
       weekOffset: 0,
+      // 직접 입력 미리보기 중복 렌더 방지용 (배지 클릭 시 초기화됨)
+      manualPreviewId: null,
+      // 주차별 "시간표 있는 채널" 캐시 + 레이스 방지 토큰
+      weekStatus: { cache: new Map(), seq: 0 },
     };
 
     root.querySelector(".chzzk-tt-close").addEventListener("click", closeModal);
@@ -258,69 +264,209 @@
       img.alt = "";
       badge.appendChild(img);
 
+      // 해당 주차에 시간표가 있으면 표시할 체크 마커
+      const check = document.createElement("span");
+      check.className = "chzzk-tt-badge-check";
+      check.textContent = "✓";
+      badge.appendChild(check);
+
+      // 시간표 유무 조회 중 표시할 스피너 (없음/로딩 구분용)
+      const spin = document.createElement("span");
+      spin.className = "chzzk-tt-badge-spin";
+      badge.appendChild(spin);
+
       badge.addEventListener("click", () => selectBadge(id));
       container.appendChild(badge);
 
       fetchChannelBasic(id).then((basic) => {
-        badge.title = basic.name || id;
+        const name = basic.name || id;
+        badge.title = name;
+        badge.dataset.name = name;
         applyImageViaBackground(img, basic.imageUrl);
+        // 이미 선택된 배지라면 선택 표시도 이름으로 갱신
+        if (modalState && modalState.pickedChannelId === id) {
+          updateSelectedDisplay(name);
+        }
       });
     }
+
+    // 배지가 모두 생성된 뒤 현재 주차 기준 시간표 유무 표시
+    refreshWeekStatus();
+  }
+
+  function updateSelectedDisplay(name) {
+    if (!modalState) return;
+    const el = modalState.root.querySelector(".chzzk-tt-selected");
+    if (!el) return;
+    if (name) {
+      el.textContent = `선택된 채널: ${name}`;
+      el.style.display = "block";
+    } else {
+      el.textContent = "";
+      el.style.display = "none";
+    }
+  }
+
+  // ----- 주차별 시간표 유무 마킹 -----
+  async function refreshWeekStatus() {
+    if (!modalState) return;
+    const ws = getWeekRange(modalState.weekOffset).start;
+    const badges = [...modalState.root.querySelectorAll(".chzzk-tt-badge")];
+    const ids = badges.map((b) => b.dataset.channelId).filter(Boolean);
+    if (ids.length === 0) return;
+
+    // 캐시 히트 → 즉시 반영 (깜빡임 없음)
+    const cached = modalState.weekStatus.cache.get(ws);
+    if (cached) {
+      applyWeekMarks(cached);
+      return;
+    }
+
+    // 캐시 미스 → 조회 중 표시(스피너)로 전환. "없음"과 구분됨.
+    setWeekLoading();
+    const seq = ++modalState.weekStatus.seq;
+    try {
+      const res = await chrome.runtime.sendMessage({
+        action: "getWeekTimetableChannels",
+        channelIds: ids,
+        weekStart: ws,
+      });
+      // 모달이 닫혔거나 더 최신 요청이 있으면 무시
+      if (!modalState || seq !== modalState.weekStatus.seq) return;
+      const set = new Set((res && res.channels) || []);
+      modalState.weekStatus.cache.set(ws, set);
+      applyWeekMarks(set);
+    } catch (e) {
+      // 실패 시 로딩 표시만 해제 (마커 없이 진행)
+      if (modalState && seq === modalState.weekStatus.seq) applyWeekMarks(new Set());
+    }
+  }
+
+  // 조회 중: 모든 배지에 스피너 표시, 기존 체크는 숨김
+  function setWeekLoading() {
+    if (!modalState) return;
+    modalState.root.querySelectorAll(".chzzk-tt-badge").forEach((b) => {
+      b.classList.add("checking");
+      b.classList.remove("has-timetable");
+    });
+  }
+
+  function applyWeekMarks(channelSet) {
+    if (!modalState) return;
+    modalState.root.querySelectorAll(".chzzk-tt-badge").forEach((b) => {
+      b.classList.remove("checking");
+      b.classList.toggle("has-timetable", channelSet.has(b.dataset.channelId));
+    });
   }
 
   function selectBadge(channelId) {
     modalState.pickedChannelId = channelId;
-    // 직접 입력은 비움
-    modalState.root.querySelector(".chzzk-tt-channel-input").value = "";
-    modalState.root.querySelector(".chzzk-tt-channel-preview").innerHTML = "";
+    // 직접 입력 확정만 해제 (입력해 둔 텍스트는 유지)
+    const previewEl = modalState.root.querySelector(".chzzk-tt-channel-preview");
+    previewEl.innerHTML = "";
+    previewEl.className = "chzzk-tt-channel-preview";
+    modalState.root
+      .querySelector(".chzzk-tt-channel-input-row")
+      .classList.remove("confirmed");
     modalState.manualChannelId = null;
+    modalState.manualPreviewId = null;
     // active 배지 표시
+    let selectedName = channelId;
     modalState.root.querySelectorAll(".chzzk-tt-badge").forEach((b) => {
-      b.classList.toggle("active", b.dataset.channelId === channelId);
+      const isSel = b.dataset.channelId === channelId;
+      b.classList.toggle("active", isSel);
+      if (isSel) selectedName = b.dataset.name || channelId;
     });
+    updateSelectedDisplay(selectedName);
     refreshSubmit();
   }
 
-  // ----- 직접 입력 -----
+  // ----- 직접 입력 (명시적 "선택" 버튼으로 확정) -----
   function setupChannelInput(root) {
     const input = root.querySelector(".chzzk-tt-channel-input");
+    const confirmBtn = root.querySelector(".chzzk-tt-channel-confirm");
     const previewEl = root.querySelector(".chzzk-tt-channel-preview");
-    let debounce = null;
-    let lastId = null;
+    const inputRow = root.querySelector(".chzzk-tt-channel-input-row");
 
+    // 입력이 바뀌면 이전 확정을 무효화 (다시 "선택"을 눌러야 등록 가능)
     input.addEventListener("input", () => {
-      clearTimeout(debounce);
-      debounce = setTimeout(async () => {
-        const id = parseChannelInput(input.value.trim());
-        modalState.manualChannelId = id;
-        if (id) {
-          // 배지 선택 해제
-          modalState.root.querySelectorAll(".chzzk-tt-badge").forEach((b) => {
-            b.classList.remove("active");
-          });
-          modalState.pickedChannelId = null;
-        }
-        refreshSubmit();
-
-        if (!id) {
-          previewEl.innerHTML = "";
-          lastId = null;
-          return;
-        }
-        if (id === lastId) return;
-        lastId = id;
-        previewEl.textContent = "로딩 중…";
-        const basic = await fetchChannelBasic(id);
-        if (lastId !== id) return;
+      if (modalState.manualChannelId || modalState.manualPreviewId) {
+        modalState.manualChannelId = null;
+        modalState.manualPreviewId = null;
+        inputRow.classList.remove("confirmed");
         previewEl.innerHTML = "";
-        const img = document.createElement("img");
-        const span = document.createElement("span");
-        span.textContent = basic.name;
-        previewEl.appendChild(img);
-        previewEl.appendChild(span);
-        applyImageViaBackground(img, basic.imageUrl);
-      }, 250);
+        previewEl.className = "chzzk-tt-channel-preview";
+        refreshSubmit();
+      }
     });
+
+    confirmBtn.addEventListener("click", () => confirmManualChannel());
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        confirmManualChannel();
+      }
+    });
+  }
+
+  async function confirmManualChannel() {
+    const root = modalState.root;
+    const input = root.querySelector(".chzzk-tt-channel-input");
+    const previewEl = root.querySelector(".chzzk-tt-channel-preview");
+    const inputRow = root.querySelector(".chzzk-tt-channel-input-row");
+
+    const id = parseChannelInput(input.value.trim());
+
+    // 형식이 올바르지 않음
+    if (!id) {
+      modalState.manualChannelId = null;
+      modalState.manualPreviewId = null;
+      inputRow.classList.remove("confirmed");
+      previewEl.className = "chzzk-tt-channel-preview error";
+      previewEl.textContent = "올바른 치지직 URL 또는 채널 ID가 아닙니다.";
+      refreshSubmit();
+      return;
+    }
+
+    // 직접 입력을 의도적으로 선택 → 배지 선택 해제
+    root.querySelectorAll(".chzzk-tt-badge").forEach((b) => b.classList.remove("active"));
+    modalState.pickedChannelId = null;
+    updateSelectedDisplay(null);
+
+    // 조회 중에는 일단 미확정 상태
+    modalState.manualChannelId = null;
+    modalState.manualPreviewId = id;
+    inputRow.classList.remove("confirmed");
+    previewEl.className = "chzzk-tt-channel-preview";
+    previewEl.textContent = "채널 확인 중…";
+    refreshSubmit();
+
+    const basic = await fetchChannelBasic(id);
+    // 그새 입력이 바뀌었거나 모달이 닫힘 → 무시
+    if (!modalState || modalState.manualPreviewId !== id) return;
+
+    if (!basic.found) {
+      // 존재하지 않는 채널
+      modalState.manualChannelId = null;
+      inputRow.classList.remove("confirmed");
+      previewEl.className = "chzzk-tt-channel-preview error";
+      previewEl.textContent = "채널 정보를 확인할 수 없습니다. ID를 다시 확인해주세요.";
+      refreshSubmit();
+      return;
+    }
+
+    // 확인됨 → 채널명 표시 + 등록 활성화
+    modalState.manualChannelId = id;
+    inputRow.classList.add("confirmed");
+    previewEl.className = "chzzk-tt-channel-preview ok";
+    previewEl.innerHTML = "";
+    const img = document.createElement("img");
+    const span = document.createElement("span");
+    span.textContent = basic.name;
+    previewEl.appendChild(img);
+    previewEl.appendChild(span);
+    applyImageViaBackground(img, basic.imageUrl);
+    refreshSubmit();
   }
 
   // ----- 주차 선택 (지난 2주 ~ 다음 주, 좌우 화살표) -----
@@ -340,6 +486,7 @@
     if (next < WEEK_MIN || next > WEEK_MAX) return;
     modalState.weekOffset = next;
     renderWeekLabel();
+    refreshWeekStatus();
   }
 
   function renderWeekLabel() {

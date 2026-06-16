@@ -11,6 +11,7 @@
 // - { action: 'getTopTimetable', channelId, weekStart, weekEnd } → { timetable | null }
 // - { action: 'uploadExternal', channelId, imageUrl, weekStart, weekEnd } → { success: bool, id?, error? }
 // - { action: 'refreshUploadedChannels' } → { channelIds: string[] }
+// - { action: 'getWeekTimetableChannels', channelIds, weekStart } → { channels: string[] }
 // - { action: 'registerExternalUpload' } → { ok: bool, error? }
 // - { action: 'unregisterExternalUpload' } → { ok: bool, error? }
 // - { action: 'fetchImageDataUrl', url } → { dataUrl | null, error? }
@@ -135,6 +136,28 @@ const TimetableRepo = {
 
     return candidates[0] || null;
   },
+
+  // 주어진 채널들 중, 해당 주차에 visible 시간표가 1건 이상 있는 채널 목록.
+  // Firestore 'in'은 한 번에 최대 10개라 청크로 나눠 조회.
+  async getChannelsWithTimetableForWeek(channelIds, weekStart) {
+    await ensureAuth();
+    const found = new Set();
+    for (let i = 0; i < channelIds.length; i += 10) {
+      const chunk = channelIds.slice(i, i + 10);
+      const snapshot = await db
+        .collection("timetables")
+        .where("ch", "in", chunk)
+        .where("ws", "==", weekStart)
+        .where("h", "==", false)
+        .where("r", "==", false)
+        .get();
+      snapshot.forEach((doc) => {
+        const t = { id: doc.id, ...doc.data() };
+        if (t.ch && isTimetableVisible(t)) found.add(t.ch);
+      });
+    }
+    return Array.from(found);
+  },
 };
 
 // ============================================================
@@ -216,6 +239,25 @@ async function uploadExternalTimetableUseCase({
 }
 
 /**
+ * 선택된 주차에 시간표가 등록된 채널 목록 (외부 업로드 모달 배지 표시용)
+ */
+async function getWeekTimetableChannelsUseCase(channelIds, weekStart) {
+  if (!Array.isArray(channelIds) || channelIds.length === 0 || !weekStart) {
+    return { channels: [] };
+  }
+  try {
+    const channels = await TimetableRepo.getChannelsWithTimetableForWeek(
+      channelIds,
+      weekStart
+    );
+    return { channels };
+  } catch (error) {
+    console.error("❌ 주차별 채널 시간표 조회 실패:", error);
+    return { channels: [], error: error.message };
+  }
+}
+
+/**
  * 내가 업로드한 채널 ID 목록을 Firestore에서 가져와 storage에 캐싱
  */
 async function refreshUploadedChannelsUseCase() {
@@ -266,20 +308,25 @@ async function fetchChannelBasicUseCase(channelId) {
     );
     if (!resp.ok) throw new Error("not ok: " + resp.status);
     const data = await resp.json();
-    const name =
-      data.content?.channelName ||
-      data.content?.channel?.channelName ||
-      channelId;
+    const content = data.content || {};
+    // 잘못된 채널은 channelId가 null로 오고 channelName이 "(알 수 없음)"으로 채워진다.
+    // 따라서 존재 여부는 channelId 유무로 판정해야 한다.
+    const resolvedId = content.channelId || content.channel?.channelId || null;
+    const realName = content.channelName || content.channel?.channelName || null;
     const imageUrl =
-      data.content?.channelImageUrl ||
-      data.content?.channel?.channelImageUrl ||
-      null;
-    const info = { id: channelId, name, imageUrl };
-    channelBasicCache.set(channelId, info);
+      content.channelImageUrl || content.channel?.channelImageUrl || null;
+    const found = !!resolvedId;
+    const info = {
+      id: channelId,
+      name: found ? realName || channelId : channelId,
+      imageUrl,
+      found,
+    };
+    if (found) channelBasicCache.set(channelId, info);
     return info;
   } catch (error) {
     console.warn("채널 기본 정보 조회 실패:", channelId, error);
-    return { id: channelId, name: channelId, imageUrl: null };
+    return { id: channelId, name: channelId, imageUrl: null, found: false };
   }
 }
 
@@ -524,6 +571,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "refreshUploadedChannels") {
     refreshUploadedChannelsUseCase().then(sendResponse);
+    return true;
+  }
+
+  if (message.action === "getWeekTimetableChannels") {
+    getWeekTimetableChannelsUseCase(
+      message.channelIds,
+      message.weekStart
+    ).then(sendResponse);
     return true;
   }
 

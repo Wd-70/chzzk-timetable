@@ -136,6 +136,7 @@
 }
 
 #chzzk-tt-upload-root .chzzk-tt-badge {
+  position: relative;
   flex-shrink: 0;
   width: 44px;
   height: 44px;
@@ -144,8 +145,64 @@
   background: #2a2a2a;
   padding: 0;
   cursor: pointer;
-  overflow: hidden;
+  overflow: visible;
   transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+/* 해당 주차에 시간표가 있는 채널 표시 (우하단 체크) */
+#chzzk-tt-upload-root .chzzk-tt-badge-check {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #00ffa3;
+  color: #0d1117;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #14181a;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge.has-timetable .chzzk-tt-badge-check {
+  display: flex;
+}
+
+/* 시간표 유무 조회 중 표시되는 스피너 (체크와 같은 위치) */
+#chzzk-tt-upload-root .chzzk-tt-badge-spin {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #14181a;
+  border: 2px solid #14181a;
+  display: none;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-spin::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 255, 163, 0.25);
+  border-top-color: #00ffa3;
+  animation: chzzk-tt-badge-spin 0.6s linear infinite;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge.checking .chzzk-tt-badge-spin {
+  display: block;
+}
+
+@keyframes chzzk-tt-badge-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 #chzzk-tt-upload-root .chzzk-tt-badge img {
@@ -172,6 +229,14 @@
   padding: 12px;
   text-align: center;
   width: 100%;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-selected {
+  display: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #00ffa3;
+  padding: 2px 2px 0;
 }
 
 /* ----- 주차 좌우 네비 ----- */
@@ -245,6 +310,38 @@
   letter-spacing: 0.5px;
 }
 
+#chzzk-tt-upload-root .chzzk-tt-channel-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-input-row .chzzk-tt-channel-input {
+  flex: 1;
+  min-width: 0;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-input-row.confirmed .chzzk-tt-channel-input {
+  border-color: #00ffa3;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-confirm {
+  flex-shrink: 0;
+  background: rgba(0, 255, 163, 0.12);
+  color: #00ffa3;
+  border: 1px solid rgba(0, 255, 163, 0.5);
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-confirm:hover {
+  background: rgba(0, 255, 163, 0.2);
+}
+
 #chzzk-tt-upload-root .chzzk-tt-channel-preview {
   min-height: 24px;
   display: flex;
@@ -252,6 +349,14 @@
   gap: 8px;
   font-size: 12px;
   color: #aaa;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-preview.ok {
+  color: #e0e0e0;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-preview.error {
+  color: #ff6b6b;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-channel-preview img {
