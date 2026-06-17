@@ -1,5 +1,5 @@
 # Chrome Extension ZIP Generator
-# Auto-reads version from manifest.json
+# Auto-reads version from manifest.json, outputs to releases/
 
 Write-Host "Chzzk Timetable Extension Packager" -ForegroundColor Cyan
 Write-Host ""
@@ -7,7 +7,6 @@ Write-Host ""
 $manifestPath = "manifest.json"
 if (-not (Test-Path $manifestPath)) {
     Write-Host "ERROR: manifest.json not found" -ForegroundColor Red
-    Read-Host "Press Enter to exit"
     exit 1
 }
 
@@ -27,9 +26,12 @@ Write-Host "Copying files..." -ForegroundColor Yellow
 $files = @(
     "manifest.json",
     "popup.html", "popup.js", "popup.css",
+    "settings.html", "settings.js", "settings.css",
     "admin.html", "admin.js", "admin.css", "admin-config.js",
     "background.js",
     "content.js", "content.css",
+    "external-upload.js", "external-upload.css",
+    "channel-directory.js",
     "utils.js",
     "firebase-config.js", "firebase-service.js",
     "privacy.html"
@@ -39,6 +41,8 @@ foreach ($file in $files) {
     if (Test-Path $file) {
         Copy-Item $file -Destination $tempDir
         Write-Host "  $file"
+    } else {
+        Write-Host "  MISSING: $file" -ForegroundColor Red
     }
 }
 
@@ -47,13 +51,23 @@ if (Test-Path "firebase-sdk") {
     Write-Host "  firebase-sdk/"
 }
 
+# 아이콘 + 데모 이미지만 포함 (스크린샷/작업용 이미지는 제외)
 if (Test-Path "images") {
-    Copy-Item -Recurse "images" -Destination $tempDir
-    Write-Host "  images/"
+    $imgDest = Join-Path $tempDir "images"
+    New-Item -ItemType Directory -Force -Path $imgDest | Out-Null
+    Get-ChildItem "images" -File |
+        Where-Object { $_.Name -match '^(icon.*|timetable.*)\.png$' } |
+        ForEach-Object {
+            Copy-Item $_.FullName -Destination $imgDest
+            Write-Host "  images/$($_.Name)"
+        }
 }
 
 Write-Host ""
-$zipName = "chzzk-timetable-v$version.zip"
+if (-not (Test-Path "releases")) {
+    New-Item -ItemType Directory -Force -Path "releases" | Out-Null
+}
+$zipName = "releases/chzzk-timetable-v$version.zip"
 
 if (Test-Path $zipName) {
     Remove-Item $zipName
@@ -72,6 +86,3 @@ if (Test-Path $zipName) {
 } else {
     Write-Host "FAILED" -ForegroundColor Red
 }
-
-Write-Host ""
-Read-Host "Press Enter to exit"
