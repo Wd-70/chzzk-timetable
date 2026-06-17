@@ -157,6 +157,23 @@
     return null;
   }
 
+  // ----- 주차별 시간표 유무 캐시 -----
+  // 모달을 다시 열어도 유지되도록 모듈 스코프에 둠 (콘텐츠 스크립트 = 페이지 세션 동안 생존).
+  // key: `${weekStart}::${정렬된 채널ID목록}` → { set: Set<channelId>, ts }
+  const WEEK_STATUS_TTL_MS = 5 * 60 * 1000;
+  const weekStatusCache = new Map();
+
+  function weekStatusKey(ws, ids) {
+    return ws + "::" + [...ids].sort().join(",");
+  }
+
+  // 업로드 성공 시 해당 주차 캐시에 채널을 즉시 반영 (재오픈 시 바로 ✓)
+  function markUploadedInCache(weekStart, channelId) {
+    for (const [key, val] of weekStatusCache) {
+      if (key.startsWith(weekStart + "::")) val.set.add(channelId);
+    }
+  }
+
   // ----- 모달 -----
   let modalState = null;
 
@@ -214,8 +231,8 @@
       weekOffset: 0,
       // 직접 입력 미리보기 중복 렌더 방지용 (배지 클릭 시 초기화됨)
       manualPreviewId: null,
-      // 주차별 "시간표 있는 채널" 캐시 + 레이스 방지 토큰
-      weekStatus: { cache: new Map(), seq: 0 },
+      // 주차별 조회 레이스 방지 토큰 (캐시는 모듈 스코프 weekStatusCache 사용)
+      weekStatus: { seq: 0 },
     };
 
     root.querySelector(".chzzk-tt-close").addEventListener("click", closeModal);
@@ -315,14 +332,15 @@
     const ids = badges.map((b) => b.dataset.channelId).filter(Boolean);
     if (ids.length === 0) return;
 
-    // 캐시 히트 → 즉시 반영 (깜빡임 없음)
-    const cached = modalState.weekStatus.cache.get(ws);
-    if (cached) {
-      applyWeekMarks(cached);
+    // 캐시 히트(TTL 이내) → 즉시 반영 (깜빡임 없음)
+    const key = weekStatusKey(ws, ids);
+    const cached = weekStatusCache.get(key);
+    if (cached && Date.now() - cached.ts < WEEK_STATUS_TTL_MS) {
+      applyWeekMarks(cached.set);
       return;
     }
 
-    // 캐시 미스 → 조회 중 표시(스피너)로 전환. "없음"과 구분됨.
+    // 캐시 미스/만료 → 조회 중 표시(스피너)로 전환. "없음"과 구분됨.
     setWeekLoading();
     const seq = ++modalState.weekStatus.seq;
     try {
@@ -334,7 +352,7 @@
       // 모달이 닫혔거나 더 최신 요청이 있으면 무시
       if (!modalState || seq !== modalState.weekStatus.seq) return;
       const set = new Set((res && res.channels) || []);
-      modalState.weekStatus.cache.set(ws, set);
+      weekStatusCache.set(key, { set, ts: Date.now() });
       applyWeekMarks(set);
     } catch (e) {
       // 실패 시 로딩 표시만 해제 (마커 없이 진행)
@@ -546,6 +564,9 @@
         submit.textContent = "등록하기";
         return;
       }
+
+      // 방금 업로드한 채널을 해당 주차 캐시에 즉시 반영 (재오픈 시 바로 ✓)
+      markUploadedInCache(w.start, channelId);
 
       // 직접 입력으로 추가한 채널은 디렉토리에 누적
       if (modalState.manualChannelId) {
