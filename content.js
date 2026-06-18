@@ -222,21 +222,34 @@ function removeInjectButton() {
 }
 
 /**
- * 방송 제목 컨테이너를 찾는다 (치지직 DOM 구조 변동에 대비해 여러 셀렉터 시도)
+ * 방송 제목 컨테이너를 찾는다.
+ * 치지직은 클래스 이름이 빌드마다 해시로 바뀌므로(예: _title_1nl77_25) 해시를
+ * 하드코딩하지 않는다. 안정적 ID(#aside-chatting)로 채팅 제목을 배제하고,
+ * 클래스에 "title"이 포함된 방송 제목 헤딩을 문서 순서대로 찾는다.
  */
 function findLiveTitleHost() {
-  const selectors = [
+  const chat = document.getElementById('aside-chatting');
+  const inChat = (el) => !!chat && chat.contains(el);
+
+  // 1) 구버전 명시 셀렉터 우선 (하위호환)
+  const legacy = [
     '[class*="video_information_title"]',
     '[class*="live_information_title"]',
     '[class*="live_information_player_title"]',
     '[class*="live_title"]',
     '[class*="player_title"]',
-    'h2[class*="title"]',
-    'h1[class*="title"]',
   ];
-  for (const sel of selectors) {
+  for (const sel of legacy) {
     const el = document.querySelector(sel);
-    if (el) return el;
+    if (el && !inChat(el)) return el;
+  }
+
+  // 2) 신버전: 클래스에 title이 들어간 헤딩 (해시 무관).
+  //    채팅 제목(#aside-chatting)과 빈 텍스트는 제외, 문서 순서상 방송 제목이 먼저 나온다.
+  const heads = document.querySelectorAll('h2[class*="title"], h1[class*="title"]');
+  for (const el of heads) {
+    if (inChat(el)) continue;
+    if (el.textContent.trim()) return el;
   }
   return null;
 }
