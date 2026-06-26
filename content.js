@@ -254,10 +254,45 @@ function findLiveTitleHost() {
   return null;
 }
 
+/**
+ * 채널 헤더 행(프로필 썸네일 + 채널명 + 팔로우/구독/공유 버튼)을 찾는다.
+ * 종료된 방송 페이지처럼 방송 제목이 없을 때의 인젝션 대상(제목 옆 대신 액션 버튼 옆).
+ * 해시 무관: 프로필 썸네일은 현재 채널로 가는 링크(a[href="/{channelId}"]) + 이미지로 식별하고,
+ * 그 링크의 부모 행을 헤더 행으로 본다. 채팅 영역은 배제.
+ */
+function findChannelHeaderRow() {
+  const channelId = extractLiveChannelId();
+  if (!channelId) return null;
+  const chat = document.getElementById('aside-chatting');
+  const inChat = (el) => !!chat && chat.contains(el);
+  const hasActionBtn = (el) =>
+    [...el.querySelectorAll('button')].some((b) => /팔로우|구독/.test(b.textContent));
+
+  // 채널 썸네일 링크에서 위로 올라가며, 같은 행 안에 액션 버튼(팔로우/구독)이 있는
+  // 조상을 채널 헤더 행으로 본다(작은 단독 프로필 아바타 등은 제외).
+  const links = document.querySelectorAll(`a[href="/${channelId}"]`);
+  for (const a of links) {
+    if (inChat(a) || !a.querySelector('img')) continue; // 프로필 썸네일 링크만
+    let node = a.parentElement;
+    for (let depth = 0; node && depth < 5; depth++, node = node.parentElement) {
+      if (inChat(node)) break;
+      if (hasActionBtn(node)) return node;
+    }
+  }
+  return null;
+}
+
+/** 버튼을 삽입할 행을 결정 — 방송 제목 행 우선, 없으면 채널 헤더 행 */
+function findInjectRow() {
+  const titleHost = findLiveTitleHost();
+  if (titleHost) return titleHost.parentElement || titleHost;
+  return findChannelHeaderRow();
+}
+
 function injectButton(timetable, retriesLeft = 10) {
   removeInjectButton();
   // 호스트가 아직 안 그려졌으면 잠시 후 재시도 (SPA 렌더링 대기)
-  if (!findLiveTitleHost() && retriesLeft > 0) {
+  if (!findInjectRow() && retriesLeft > 0) {
     setTimeout(() => injectButton(timetable, retriesLeft - 1), 500);
     return;
   }
@@ -283,13 +318,17 @@ function injectButton(timetable, retriesLeft = 10) {
     const r = btn.getBoundingClientRect();
     tip.classList.add('measuring');
     const tw = tip.offsetWidth;
+    const th = tip.offsetHeight;
     tip.classList.remove('measuring');
     const margin = 8;
     // 버튼 아래 + 우측 정렬 (버튼 우측 끝과 툴팁 우측 끝 정렬)
     let left = r.right - tw;
     if (left < margin) left = margin;
     if (left + tw > window.innerWidth - margin) left = window.innerWidth - margin - tw;
-    const top = r.bottom + 10;
+    // 기본은 버튼 아래. 아래 공간이 부족하면(우하단 fallback 등) 위로 뒤집는다
+    const flipUp = r.bottom + 10 + th > window.innerHeight - margin;
+    const top = flipUp ? r.top - th - 10 : r.bottom + 10;
+    tip.classList.toggle('flip-up', flipUp);
     tip.style.left = `${Math.round(left)}px`;
     tip.style.top = `${Math.round(top)}px`;
     // 화살표는 버튼 중심에 맞춤
@@ -317,20 +356,19 @@ function injectButton(timetable, retriesLeft = 10) {
     openTimetable(timetable.imageUrl, timetable.id);
   });
 
-  const host = findLiveTitleHost();
-  if (host) {
-    // 제목 요소의 부모(row)에 삽입하고 absolute로 우측 끝에 배치
-    const row = host.parentElement || host;
+  // 방송 제목 행 우선, 없으면(종료 방송 등) 채널 헤더 행에 삽입하고 absolute로 우측 끝에 배치
+  const row = findInjectRow();
+  if (row) {
     // row가 static이면 relative로 만들어 absolute 기준점 확보
     const cs = getComputedStyle(row);
     if (cs.position === 'static') {
       row.style.position = 'relative';
     }
-    // 제목이 버튼 영역까지 침범하지 않도록 우측 패딩 확보
+    // 제목/버튼이 시간표 버튼 영역까지 침범하지 않도록 우측 패딩 확보
     row.style.paddingRight = '36px';
     row.appendChild(btn);
   } else {
-    // fallback: fixed 위치
+    // 최후 fallback: 어떤 행도 못 찾으면 fixed 위치 (드묾)
     btn.classList.add('fallback-fixed');
     document.body.appendChild(btn);
   }

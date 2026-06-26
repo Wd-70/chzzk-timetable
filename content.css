@@ -311,6 +311,16 @@
   transform: rotate(45deg);
 }
 
+/* 아래 공간이 부족할 때(우하단 fallback 등) 툴팁을 버튼 위로 띄우고 화살표를 아래로 */
+#chzzk-timetable-inject-tooltip.flip-up .tooltip-arrow {
+  top: auto;
+  bottom: -4px;
+  border-left: none;
+  border-top: none;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
 #chzzk-timetable-inject-tooltip .tooltip-brand {
   font-size: 10px;
   font-weight: 600;
@@ -331,12 +341,13 @@
   transform: translateY(0);
 }
 
-/* fallback: 제목 영역을 못 찾았을 때 fixed로 좌상단에 작게 */
+/* fallback: 제목 영역을 못 찾았을 때(예: 종료된 방송) 우하단 플로팅 버튼으로 */
 #chzzk-timetable-inject-btn.fallback-fixed {
   position: fixed;
-  top: 70px;
-  left: 20px;
-  right: auto;
+  top: auto;
+  bottom: 24px;
+  left: auto;
+  right: 24px;
   transform: none;
   z-index: 999998;
   background: rgba(0, 255, 163, 0.92);
