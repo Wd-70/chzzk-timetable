@@ -242,6 +242,152 @@
         margin-top: 5px;
       }
 
+      /* 이미지 직접 업로드 */
+      .direct-upload {
+        margin-bottom: 10px;
+      }
+
+      .direct-upload-divider {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 12px 0 10px;
+        color: #666;
+        font-size: 11px;
+      }
+
+      .direct-upload-divider::before,
+      .direct-upload-divider::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: #333;
+      }
+
+      .drop-zone {
+        border: 1px dashed #444;
+        border-radius: 6px;
+        padding: 14px 10px;
+        text-align: center;
+        cursor: pointer;
+        background: #202020;
+        transition: border-color 0.15s, background 0.15s;
+      }
+
+      .drop-zone:hover,
+      .drop-zone:focus {
+        border-color: #00bcd4;
+        background: #232b2d;
+        outline: none;
+      }
+
+      .drop-zone.dragover {
+        border-color: #00bcd4;
+        border-style: solid;
+        background: #173034;
+      }
+
+      .drop-zone.busy {
+        opacity: 0.6;
+        pointer-events: none;
+      }
+
+      .drop-zone-icon {
+        font-size: 20px;
+        line-height: 1;
+        margin-bottom: 6px;
+      }
+
+      .drop-zone-text {
+        font-size: 12px;
+        color: #ccc;
+      }
+
+      .drop-zone-text kbd {
+        background: #333;
+        border: 1px solid #4a4a4a;
+        border-radius: 3px;
+        padding: 1px 5px;
+        font-size: 11px;
+        font-family: inherit;
+        color: #e0e0e0;
+      }
+
+      .drop-zone-sub {
+        font-size: 11px;
+        color: #777;
+        margin-top: 4px;
+      }
+
+      .staged-preview {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px;
+        background: #202020;
+        border: 1px solid #00bcd4;
+        border-radius: 6px;
+      }
+
+      .staged-thumb {
+        width: 52px;
+        height: 52px;
+        object-fit: cover;
+        border-radius: 4px;
+        background: #111;
+        flex-shrink: 0;
+      }
+
+      .staged-meta {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .staged-name {
+        font-size: 12px;
+        color: #e0e0e0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .staged-size {
+        font-size: 11px;
+        color: #888;
+        margin-top: 2px;
+      }
+
+      .staged-clear {
+        background: transparent;
+        border: none;
+        color: #888;
+        cursor: pointer;
+        font-size: 14px;
+        padding: 4px 6px;
+        flex-shrink: 0;
+      }
+
+      .staged-clear:hover {
+        color: #ff6b6b;
+      }
+
+      .direct-upload-hint {
+        font-size: 11px;
+        color: #999;
+        margin-top: 6px;
+        line-height: 1.5;
+      }
+
+      .direct-upload-hint.error {
+        color: #ff8a80;
+      }
+
+      .direct-upload-hint a {
+        color: #00bcd4;
+        cursor: pointer;
+        text-decoration: underline;
+      }
+
       .empty-state {
         text-align: center;
         padding: 40px 20px;
@@ -810,6 +956,38 @@
           />
           <button id="pasteBtn" class="paste-btn" title="클립보드에서 붙여넣기">📋 붙여넣기</button>
         </div>
+
+        <!-- 이미지 직접 업로드 (관리자 전용 / 설정으로 전체 개방 가능) -->
+        <div id="directUploadArea" class="direct-upload" style="display: none;">
+          <div class="direct-upload-divider"><span>또는 이미지 직접 올리기</span></div>
+
+          <div id="dropZone" class="drop-zone" tabindex="0">
+            <div class="drop-zone-icon">🖼️</div>
+            <div class="drop-zone-text">
+              <kbd>Ctrl</kbd>+<kbd>V</kbd> 로 붙여넣기
+            </div>
+            <div class="drop-zone-sub">클릭해서 파일 선택 · 드래그해서 놓기</div>
+          </div>
+
+          <div id="stagedPreview" class="staged-preview" style="display: none;">
+            <img id="stagedThumb" class="staged-thumb" alt="업로드할 이미지 미리보기" />
+            <div class="staged-meta">
+              <div id="stagedName" class="staged-name"></div>
+              <div id="stagedSize" class="staged-size"></div>
+            </div>
+            <button id="stagedClear" class="staged-clear" title="선택 취소">✕</button>
+          </div>
+
+          <div id="directUploadHint" class="direct-upload-hint" style="display: none;"></div>
+
+          <input
+            type="file"
+            id="imageFileInput"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            style="display: none;"
+          />
+        </div>
+
         <button id="uploadBtn" class="upload-btn">등록하기</button>
         <p class="info-text">
           ℹ️ 누구나 시간표를 등록할 수 있습니다. 이미지 URL을 입력해주세요.
@@ -851,6 +1029,8 @@
 
     <!-- 관리자 설정 -->
     <script src="admin-config.js"></script>
+    <script src="image-host-config.js"></script>
+    <script src="image-host.js"></script>
 
     <!-- 계정 ID 모달 -->
     <div id="accountModal" class="modal" style="display: none;">

@@ -23,7 +23,8 @@
     "https://api.chzzk.naver.com/*",
     "https://*.googleapis.com/*",
     "https://*.firebaseio.com/*",
-    "https://*.firebaseapp.com/*"
+    "https://*.firebaseapp.com/*",
+    "https://flarebridge.vercel.app/*"
   ],
   "optional_host_permissions": [
     "https://*/*",

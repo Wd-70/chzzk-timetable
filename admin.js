@@ -732,13 +732,52 @@ async function restoreTimetable(timetableId) {
   }
 }
 
-// 시간표 영구 삭제
-async function permanentlyDeleteTimetable(timetableId) {
-  if (!confirm('⚠️ 경고: 이 시간표를 영구적으로 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다!')) return;
+/**
+ * 목록에 렌더된 항목에서 시간표 이미지 URL을 찾는다.
+ * 마크업의 data-image-url을 그대로 쓰므로 추가 조회가 없다.
+ */
+function findRenderedImageUrl(timetableId) {
+  const el = document.querySelector(
+    `.data-item[data-id="${timetableId}"] [data-image-url]`
+  );
+  return el ? el.getAttribute('data-image-url') : null;
+}
+
+/**
+ * 영구 삭제되는 시간표가 우리가 업로드한 이미지를 쓰고 있으면 그 이미지도 정리한다.
+ * 외부 URL이면 아무 일도 하지 않는다.
+ *
+ * 이미지 삭제 실패가 시간표 삭제를 막지 않도록 예외를 삼키고 결과만 돌려준다.
+ * @returns {Promise<string|null>} 실패 사유 (성공/해당없음이면 null)
+ */
+async function cleanupHostedImage(timetableId) {
+  const imageUrl = findRenderedImageUrl(timetableId);
+  if (!imageUrl) return null;
 
   try {
+    await deleteHostedImageByUrl(imageUrl);
+    return null;
+  } catch (error) {
+    console.warn('업로드 이미지 삭제 실패:', imageUrl, error);
+    return error.message;
+  }
+}
+
+// 시간표 영구 삭제
+async function permanentlyDeleteTimetable(timetableId) {
+  if (!confirm('⚠️ 경고: 이 시간표를 영구적으로 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다!\n(직접 업로드한 이미지라면 이미지도 함께 삭제됩니다.)')) return;
+
+  try {
+    // 이미지를 먼저 정리한다. 실패해도 시간표 삭제는 계속 진행한다.
+    const imageError = await cleanupHostedImage(timetableId);
+
     await permanentlyDeleteTimetableAdmin(timetableId);
-    alert('✅ 시간표가 영구 삭제되었습니다.');
+
+    alert(
+      imageError
+        ? `✅ 시간표가 영구 삭제되었습니다.\n\n⚠️ 업로드 이미지는 삭제하지 못했습니다: ${imageError}`
+        : '✅ 시간표가 영구 삭제되었습니다.'
+    );
     await loadRemovedTimetables();
     await loadDashboard();
   } catch (error) {
@@ -1257,13 +1296,17 @@ async function bulkPermanentlyDelete() {
     return;
   }
 
-  if (!confirm(`⚠️ 경고: ${ids.length}개의 시간표를 영구적으로 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다!`)) return;
+  if (!confirm(`⚠️ 경고: ${ids.length}개의 시간표를 영구적으로 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다!\n(직접 업로드한 이미지라면 이미지도 함께 삭제됩니다.)`)) return;
 
   let successCount = 0;
   let failCount = 0;
+  let imageFailCount = 0;
 
   for (const timetableId of ids) {
     try {
+      // 이미지 정리 실패는 시간표 삭제를 막지 않고 건수만 집계한다
+      if (await cleanupHostedImage(timetableId)) imageFailCount++;
+
       await permanentlyDeleteTimetableAdmin(timetableId);
       successCount++;
     } catch (error) {
@@ -1272,7 +1315,10 @@ async function bulkPermanentlyDelete() {
     }
   }
 
-  alert(`✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개`);
+  alert(
+    `✅ 완료\n성공: ${successCount}개\n실패: ${failCount}개` +
+      (imageFailCount ? `\n⚠️ 이미지 삭제 실패: ${imageFailCount}개` : '')
+  );
   clearSelection('removed');
   await loadRemovedTimetables();
   await loadDashboard();

@@ -6,6 +6,9 @@ const SHORTCUT_ENABLED_KEY = "externalUploadShortcutEnabled";
 const CONTEXT_MENU_ENABLED_KEY = "externalUploadContextMenuEnabled";
 const DEFAULT_MODIFIERS = { alt: true, ctrl: false, shift: false };
 const HOST_PATTERNS = ["https://*/*", "http://*/*"];
+// image-host.js와 같은 키를 쓴다
+const UPLOAD_KEY_STORAGE = "flarebridgeApiKey";
+const UPLOAD_FOR_ALL_STORAGE = "directUploadForAll";
 
 let previewChannelId = null;
 
@@ -13,6 +16,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   await initToggle();
   await initTriggers();
   await initModifiers();
+  await initDirectUpload();
   await renderChannelLists();
   setupChannelAdd();
   document.getElementById("refreshAuto").addEventListener("click", onRefreshAuto);
@@ -21,6 +25,77 @@ document.addEventListener("DOMContentLoaded", async () => {
     await renderChannelLists();
   });
 });
+
+// ============================================================
+// 이미지 직접 업로드 (FlareBridge API 키)
+// ============================================================
+
+async function initDirectUpload() {
+  const keyInput = document.getElementById("uploadApiKeyInput");
+  const saveBtn = document.getElementById("saveUploadKeyBtn");
+  const allToggle = document.getElementById("uploadForAllToggle");
+
+  const stored = await chrome.storage.local.get([
+    UPLOAD_KEY_STORAGE,
+    UPLOAD_FOR_ALL_STORAGE,
+  ]);
+
+  // 저장된 키 원문은 되돌려 보여주지 않고 어떤 키가 쓰이는지만 알린다
+  await refreshUploadKeyStatus(!!stored[UPLOAD_KEY_STORAGE], keyInput);
+
+  allToggle.checked = stored[UPLOAD_FOR_ALL_STORAGE] === true;
+
+  saveBtn.addEventListener("click", async () => {
+    const value = keyInput.value.trim();
+
+    if (!value) {
+      await chrome.storage.local.remove(UPLOAD_KEY_STORAGE);
+      await refreshUploadKeyStatus(false, keyInput);
+      return;
+    }
+
+    await chrome.storage.local.set({ [UPLOAD_KEY_STORAGE]: value });
+    keyInput.value = "";
+    await refreshUploadKeyStatus(true, keyInput);
+  });
+
+  allToggle.addEventListener("change", async () => {
+    await chrome.storage.local.set({
+      [UPLOAD_FOR_ALL_STORAGE]: allToggle.checked,
+    });
+  });
+}
+
+/**
+ * 실제로 어떤 키가 쓰이는지 표시한다.
+ * 직접 입력한 키 > image-host-config.js의 기본 키 > 없음
+ */
+async function refreshUploadKeyStatus(hasOverride, keyInput) {
+  const effectiveKey = await getImageHostApiKey();
+
+  if (hasOverride) {
+    keyInput.placeholder = "입력한 키 사용 중 (변경하려면 새 키 입력)";
+    setUploadKeyStatus("✅ 직접 입력한 API 키를 사용합니다.", "ok");
+    return;
+  }
+
+  keyInput.placeholder = "기본 키 사용 중 (바꾸려면 새 키 입력)";
+  if (effectiveKey) {
+    setUploadKeyStatus("✅ 내장된 기본 API 키를 사용합니다.", "ok");
+  } else {
+    setUploadKeyStatus(
+      "사용 가능한 API 키가 없습니다. 키를 입력해야 직접 업로드를 쓸 수 있습니다.",
+      "err"
+    );
+  }
+}
+
+function setUploadKeyStatus(message, kind) {
+  const el = document.getElementById("uploadKeyStatus");
+  if (!el) return;
+  el.textContent = message;
+  el.className = kind ? `status-line ${kind}` : "status-line";
+}
 
 // ============================================================
 // 트리거 (단축키 / 우클릭) ON/OFF

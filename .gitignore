@@ -1,6 +1,9 @@
 # Firebase 설정 파일 (실제 API 키 포함)
 firebase-config.js
 
+# 이미지 업로드(FlareBridge) 설정 파일 (실제 API 키 포함)
+image-host-config.js
+
 # ZIP 패키지 파일 (빌드 결과물)
 *.zip
 

@@ -32,6 +32,7 @@ $files = @(
     "content.js", "content.css",
     "external-upload.js", "external-upload.css",
     "channel-directory.js",
+    "image-host.js", "image-host-config.js",
     "utils.js",
     "firebase-config.js", "firebase-service.js",
     "privacy.html"

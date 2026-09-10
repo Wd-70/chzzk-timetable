@@ -6,6 +6,8 @@ let timetables = [];
 let selectedIndex = 0;
 let userVotes = {};
 let currentGroup = null; // 현재 채널이 속한 그룹
+let isAdminUser = false; // 관리자 여부 (직접 업로드 노출 판단에 사용)
+let stagedImage = null; // 업로드 대기 중인 이미지 { blob, name, previewUrl }
 
 // 현재 날짜/시간 업데이트
 function updateDateTime() {
@@ -37,7 +39,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 1-1. 관리자 링크는 URL 무관하게 항상 평가 (치지직 페이지가 아니어도 접근 가능)
     const currentUserId = getCurrentUserId();
-    if (currentUserId && (await checkIsAdmin(currentUserId))) {
+    isAdminUser = !!(currentUserId && (await checkIsAdmin(currentUserId)));
+    if (isAdminUser) {
       document.getElementById('adminPageLink').style.display = 'inline';
       document.getElementById('adminLinkSeparator').style.display = 'inline';
     }
@@ -87,6 +90,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 8. 시간표 전용 이벤트 리스너 설정
     setupEventListeners();
+
+    // 9. 직접 업로드 영역 노출 여부 결정 (관리자 또는 전체 개방 시)
+    await initDirectUploadArea();
 
   } catch (error) {
     console.error('초기화 오류:', error);
@@ -304,10 +310,13 @@ function setupEventListeners() {
     await handleUpload();
   });
 
-  // 클립보드 붙여넣기
+  // 클립보드 붙여넣기 (URL 텍스트)
   document.getElementById('pasteBtn').addEventListener('click', async () => {
     await handlePaste();
   });
+
+  // 이미지 직접 업로드 (붙여넣기 / 파일 선택 / 드래그 앤 드롭)
+  setupDirectUploadListeners();
 
   // 신고 버튼
   document.getElementById('reportBtn').addEventListener('click', async () => {
@@ -397,6 +406,137 @@ async function handlePaste() {
   }
 }
 
+// ============================================================
+// 이미지 직접 업로드 (FlareBridge)
+// ============================================================
+
+/**
+ * 직접 업로드 영역 노출 여부를 결정한다.
+ * 관리자이거나 설정에서 전체 개방을 켠 경우에만 보인다.
+ */
+async function initDirectUploadArea() {
+  const area = document.getElementById('directUploadArea');
+  if (!area) return;
+
+  const available = await isDirectUploadAvailable(isAdminUser);
+  area.style.display = available ? 'block' : 'none';
+  if (!available) return;
+
+  // 키가 없으면 업로드 시점에 실패하므로 미리 안내한다
+  const apiKey = await getImageHostApiKey();
+  if (!apiKey) {
+    showDirectUploadHint(
+      '이미지 업로드를 쓰려면 설정 페이지에서 API 키를 먼저 입력해주세요.',
+      true
+    );
+  }
+}
+
+function setupDirectUploadListeners() {
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('imageFileInput');
+  const clearBtn = document.getElementById('stagedClear');
+  if (!dropZone || !fileInput) return;
+
+  // 클릭 → 파일 선택
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (file) stageImage(file);
+    // 같은 파일을 다시 골라도 change가 발생하도록 초기화
+    fileInput.value = '';
+  });
+
+  // 드래그 앤 드롭
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+  });
+  dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('dragover');
+  });
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) stageImage(file);
+  });
+
+  // 팝업 어디서든 Ctrl+V로 이미지 붙여넣기.
+  // 이미지가 없으면 아무것도 하지 않아 URL 입력창의 일반 텍스트 붙여넣기를 방해하지 않는다.
+  document.addEventListener('paste', (e) => {
+    const area = document.getElementById('directUploadArea');
+    if (!area || area.style.display === 'none') return;
+    const blob = extractImageFromClipboard(e.clipboardData);
+    if (!blob) return;
+    e.preventDefault();
+    stageImage(blob);
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', clearStagedImage);
+  }
+}
+
+/** 업로드할 이미지를 선택 상태로 만들고 미리보기를 띄운다. */
+function stageImage(blob) {
+  const error = validateImageBlob(blob);
+  if (error) {
+    showDirectUploadHint(error, true);
+    return;
+  }
+
+  clearStagedImage();
+
+  const name = buildImageFileName(blob);
+  stagedImage = {
+    blob,
+    name,
+    previewUrl: URL.createObjectURL(blob),
+  };
+
+  document.getElementById('stagedThumb').src = stagedImage.previewUrl;
+  document.getElementById('stagedName').textContent = name;
+  document.getElementById('stagedSize').textContent = formatFileSize(blob.size);
+  document.getElementById('stagedPreview').style.display = 'flex';
+  document.getElementById('dropZone').style.display = 'none';
+  showDirectUploadHint('등록하기를 누르면 이미지를 업로드한 뒤 시간표로 등록합니다.');
+}
+
+/** 선택된 이미지를 해제하고 입력 UI를 원래대로 되돌린다. */
+function clearStagedImage() {
+  if (stagedImage) {
+    URL.revokeObjectURL(stagedImage.previewUrl);
+    stagedImage = null;
+  }
+  const preview = document.getElementById('stagedPreview');
+  const dropZone = document.getElementById('dropZone');
+  if (preview) preview.style.display = 'none';
+  if (dropZone) dropZone.style.display = 'block';
+  showDirectUploadHint('');
+}
+
+function showDirectUploadHint(message, isError = false) {
+  const hint = document.getElementById('directUploadHint');
+  if (!hint) return;
+  hint.textContent = message;
+  hint.style.display = message ? 'block' : 'none';
+  hint.classList.toggle('error', isError);
+}
+
+function formatFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 // 이미지 URL 정규화: query string / fragment 제거
 // 예) https://host/a.png?type=w1600 → https://host/a.png
 function normalizeImageUrl(rawUrl) {
@@ -415,21 +555,35 @@ async function handleUpload() {
   const input = document.getElementById('imageUrlInput');
   const rawUrl = input.value.trim();
 
-  if (!rawUrl) {
-    alert('이미지 URL을 입력해주세요.');
+  // 이미지를 직접 선택했으면 업로드 후 그 URL로 등록한다.
+  // 둘 다 입력된 경우 사용자가 방금 고른 이미지를 우선한다.
+  if (!stagedImage && !rawUrl) {
+    alert('이미지 URL을 입력하거나 등록할 이미지를 선택해주세요.');
     return;
   }
 
-  const url = normalizeImageUrl(rawUrl);
-
-  if (!isValidImageUrl(url)) {
-    alert('올바른 HTTPS 이미지 URL을 입력해주세요.');
-    return;
+  let url = null;
+  if (!stagedImage) {
+    url = normalizeImageUrl(rawUrl);
+    if (!isValidImageUrl(url)) {
+      alert('올바른 HTTPS 이미지 URL을 입력해주세요.');
+      return;
+    }
   }
 
+  const uploadBtn = document.getElementById('uploadBtn');
   try {
-    const uploadBtn = document.getElementById('uploadBtn');
     uploadBtn.disabled = true;
+
+    if (stagedImage) {
+      uploadBtn.textContent = '이미지 업로드 중...';
+      url = await uploadImageToHost(stagedImage.blob, {
+        // 채널별로 폴더를 나눠 FlareBridge 대시보드에서 찾기 쉽게 한다
+        folderPath: `/${currentChannelId}`,
+        fileName: stagedImage.name,
+      });
+    }
+
     uploadBtn.textContent = '등록 중...';
 
     // 선택된 주차로 등록
@@ -444,15 +598,16 @@ async function handleUpload() {
 
     // 입력 필드 초기화
     input.value = '';
+    clearStagedImage();
 
     // 시간표 다시 로드 (선택된 주차 유지)
     await loadTimetables();
 
   } catch (error) {
     console.error('등록 오류:', error);
-    alert(getFriendlyErrorMessage(error));
+    // 업로드 실패 메시지는 이미 사용자용 문구라 그대로 보여준다
+    alert(error.imageHost ? `❌ ${error.message}` : getFriendlyErrorMessage(error));
   } finally {
-    const uploadBtn = document.getElementById('uploadBtn');
     uploadBtn.disabled = false;
     uploadBtn.textContent = '등록하기';
   }
