@@ -263,9 +263,13 @@ async function getWeekTimetableChannelsUseCase(channelIds, weekStart) {
 async function refreshUploadedChannelsUseCase() {
   try {
     const user = await ensureAuth();
+    // 보안 규칙(allow read)이 비관리자에게 h==false && r==false를 요구하므로
+    // 쿼리에 명시해야 list가 거부되지 않는다.
     const snapshot = await db
       .collection("timetables")
       .where("uid", "==", user.uid)
+      .where("h", "==", false)
+      .where("r", "==", false)
       .get();
     const set = new Set();
     snapshot.forEach((doc) => {
@@ -289,6 +293,27 @@ async function refreshUploadedChannelsUseCase() {
   } catch (error) {
     console.error("❌ 업로드 채널 새로고침 실패:", error);
     return { channelIds: [], error: error.message };
+  }
+}
+
+const AUTO_CHANNELS_TTL_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * auto 채널 목록을 필요할 때만 갱신한다.
+ * - lastFetchedAt이 0이면(최초 또는 storage 유실) 즉시 갱신
+ * - 그 외에는 TTL 경과 시에만 갱신
+ * 설정 화면의 "새로고침" 버튼에만 의존하면 목록이 빈 상태로 방치된다.
+ */
+async function ensureUploadedChannelsFresh() {
+  try {
+    const stored = await chrome.storage.local.get("channelDirectory");
+    const lastFetchedAt = stored.channelDirectory?.lastFetchedAt || 0;
+    if (lastFetchedAt && Date.now() - lastFetchedAt < AUTO_CHANNELS_TTL_MS) {
+      return;
+    }
+    await refreshUploadedChannelsUseCase();
+  } catch (error) {
+    console.warn("업로드 채널 자동 갱신 실패:", error);
   }
 }
 
@@ -479,17 +504,35 @@ async function unregisterExternalUploadScript() {
 }
 
 // 시작 시 권한 보유 + 토글 ON이면 등록 보장 (브라우저 재시작 등 복구)
+//
+// 단일 진실 출처는 optional_host_permissions 권한이다.
+// 토글 ON이면 permissions.request, OFF면 permissions.remove를 하므로
+// "권한 보유 == 기능 ON"이 성립한다.
+// storage의 externalUploadEnabled 플래그만 유실되는 경우(캐시 정리 등)에도
+// 권한을 보고 플래그를 되살려, 우클릭 메뉴가 조용히 사라지지 않게 한다.
 async function syncExternalUploadRegistration() {
   try {
+    const hasPermission = await chrome.permissions.contains({
+      origins: ["https://*/*", "http://*/*"],
+    });
     const { externalUploadEnabled } = await chrome.storage.local.get(
       "externalUploadEnabled"
     );
-    if (!externalUploadEnabled) return;
-    const has = await chrome.permissions.contains({
-      origins: ["https://*/*", "http://*/*"],
-    });
-    if (!has) return;
+
+    if (!hasPermission) {
+      // 브라우저 UI에서 권한을 직접 회수한 경우 — 플래그도 정리
+      if (externalUploadEnabled) {
+        await chrome.storage.local.set({ externalUploadEnabled: false });
+      }
+      await syncContextMenu();
+      return;
+    }
+
+    if (externalUploadEnabled !== true) {
+      await chrome.storage.local.set({ externalUploadEnabled: true });
+    }
     await registerExternalUploadScript();
+    ensureUploadedChannelsFresh();
   } catch (e) {
     console.warn("외부 업로드 등록 동기화 실패:", e);
   }

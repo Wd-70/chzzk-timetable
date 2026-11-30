@@ -1,6 +1,26 @@
 // Firebase 서비스 레이어
 // Firestore와의 모든 통신을 담당
 
+// 캐시로만 쓰는 chrome.storage.local 키 접두어.
+// storage.local에는 설정/사용자 데이터(channelDirectory, externalUpload*, API 키 등)도
+// 함께 들어 있으므로 clear()로 전체를 비우면 안 된다.
+const CACHE_KEY_PREFIXES = ['timetables_', 'user_votes_'];
+
+/**
+ * 시간표/투표 캐시만 선택적으로 무효화한다.
+ * (과거 chrome.storage.local.clear()를 쓰다가 외부 업로드 설정과 채널 목록이
+ *  함께 삭제되는 문제가 있었다 — 접두어로 한정한다.)
+ */
+async function clearTimetableCaches() {
+  const all = await chrome.storage.local.get(null);
+  const keys = Object.keys(all).filter((k) =>
+    CACHE_KEY_PREFIXES.some((prefix) => k.startsWith(prefix))
+  );
+  if (keys.length > 0) {
+    await chrome.storage.local.remove(keys);
+  }
+}
+
 /**
  * 익명 로그인 (자동으로 UID 유지)
  * @returns {Promise<firebase.User>}
@@ -224,7 +244,7 @@ async function vote(timetableId, voteType) {
   });
 
   // 캐시 무효화 (투표 기록 + 시간표 데이터)
-  await chrome.storage.local.clear();
+  await clearTimetableCaches();
 }
 
 /**
@@ -261,7 +281,7 @@ async function deleteTimetable(timetableId) {
   });
 
   // 캐시 무효화
-  await chrome.storage.local.clear();
+  await clearTimetableCaches();
 }
 
 /**
@@ -601,7 +621,7 @@ async function updateTimetableImageUrl(timetableId, newImageUrl) {
   console.log('✅ 시간표 이미지 URL 수정 완료');
 
   // 캐시 무효화
-  await chrome.storage.local.clear();
+  await clearTimetableCaches();
 }
 
 /**
