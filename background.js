@@ -211,6 +211,11 @@ async function uploadExternalTimetableUseCase({
   if (!channelId || !imageUrl || !weekStart || !weekEnd) {
     return { success: false, error: "missing-params" };
   }
+  // firestore.rules의 isValidImageUrl과 같은 조건 — 서버 거부(권한 오류) 전에 알아듣기 쉽게 안내
+  const img = normalizeImageUrl(imageUrl);
+  if (!/^https:\/\/[^ "<>]+$/.test(img) || img.length > 2048) {
+    return { success: false, error: "https 주소의 이미지만 등록할 수 있어요" };
+  }
   try {
     const user = await ensureAuth();
     const docRef = await db.collection("timetables").add({

@@ -178,8 +178,9 @@ const AdminData = {
   },
 
   async updateImageUrl(id, url) {
-    if (!/^https?:\/\//.test(url)) {
-      throw new Error('http:// 또는 https://로 시작하는 이미지 URL이어야 합니다.');
+    // firestore.rules의 isValidImageUrl과 같은 조건
+    if (!/^https:\/\/[^ "<>]+$/.test(url) || url.length > 2048) {
+      throw new Error('https://로 시작하고 공백·따옴표·꺾쇠가 없는 이미지 주소여야 해요.');
     }
     await AdminData.setFields(id, { img: url });
   },
