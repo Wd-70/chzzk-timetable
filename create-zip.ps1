@@ -27,7 +27,7 @@ $files = @(
     "manifest.json",
     "popup.html", "popup.js", "popup-sheets.js", "popup.css",
     "settings.html", "settings.js", "settings.css",
-    "admin.html", "admin.js", "admin-group-reports.js", "admin.css", "admin-config.js",
+    "admin.html", "admin.js", "admin-service.js", "admin.css", "admin-config.js",
     "background.js",
     "content.js", "content.css",
     "external-upload.js", "external-upload.css",

@@ -3,271 +3,183 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>치지직 시간표 - 관리자 페이지</title>
+    <title>치지직 시간표 관리자</title>
     <link rel="stylesheet" href="admin.css" />
+    <link rel="stylesheet" href="channel-search.css" />
   </head>
   <body>
-    <!-- 인증 체크 중 -->
-    <div id="authCheck" class="auth-check">
-      <div class="loading-spinner">⏳</div>
-      <p>관리자 인증 확인 중...</p>
-    </div>
+    <!-- 아이콘 스프라이트 (stroke 기반, currentColor) -->
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></symbol>
+      <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.35-4.35" /></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><path d="M4 22v-7" /></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><path d="M1 1l22 22" /></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
+      <symbol id="i-restore" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8" /><path d="M3 3v5h5" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-like" viewBox="0 0 24 24"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" /></symbol>
+      <symbol id="i-dislike" viewBox="0 0 24 24"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17" /></symbol>
+      <symbol id="i-view" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="2.5" /></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><path d="M15 3h6v6M10 14 21 3" /></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" /></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 6-10 7L2 6" /></symbol>
+    </svg>
 
-    <!-- 권한 없음 -->
-    <div id="noAccess" class="no-access" style="display: none;">
-      <div class="error-icon">🚫</div>
-      <h2>접근 권한이 없습니다</h2>
-      <p>이 페이지는 관리자만 접근할 수 있습니다.</p>
-      <p class="user-id">사용자 ID: <span id="currentUserId"></span></p>
-    </div>
-
-    <!-- 관리자 페이지 -->
-    <div id="adminPanel" class="admin-panel" style="display: none;">
-      <!-- 헤더 -->
-      <header class="header">
-        <h1>🔧 치지직 시간표 관리자</h1>
-        <div class="header-info">
-          <span class="admin-badge">관리자</span>
-          <span class="user-info" id="adminUserId"></span>
-        </div>
-      </header>
-
-      <!-- 대시보드 -->
-      <section class="dashboard">
-        <h2>📊 대시보드</h2>
-        <div class="stats-grid">
-          <div class="stat-card">
-            <div class="stat-icon">📋</div>
-            <div class="stat-info">
-              <div class="stat-label">전체 시간표</div>
-              <div class="stat-value" id="totalTimetables">-</div>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon">🚨</div>
-            <div class="stat-info">
-              <div class="stat-label">대기 중 신고</div>
-              <div class="stat-value" id="pendingReports">-</div>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon">🗑️</div>
-            <div class="stat-info">
-              <div class="stat-label">삭제된 시간표</div>
-              <div class="stat-value" id="removedTimetables">-</div>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon">👁️</div>
-            <div class="stat-info">
-              <div class="stat-label">숨겨진 시간표</div>
-              <div class="stat-value" id="hiddenTimetables">-</div>
-            </div>
-          </div>
-        </div>
-        <button id="refreshStats" class="btn-refresh">🔄 새로고침</button>
-      </section>
-
-      <!-- 탭 네비게이션 -->
-      <nav class="tabs">
-        <button class="tab-btn active" data-tab="reports">🚨 신고 관리</button>
-        <button class="tab-btn" data-tab="removed">🗑️ 삭제된 시간표</button>
-        <button class="tab-btn" data-tab="hidden">👁️ 숨겨진 시간표</button>
-        <button class="tab-btn" data-tab="all">📋 전체 시간표</button>
-        <button class="tab-btn" data-tab="groups">👥 그룹 관리</button>
-        <button class="tab-btn" data-tab="groupReports">📮 그룹 제보 <span id="groupReportBadge" class="tab-badge" hidden></span></button>
-      </nav>
-
-      <!-- 탭 컨텐츠 -->
-      <div class="tab-content">
-        <!-- 신고 관리 탭 -->
-        <div id="tab-reports" class="tab-pane active">
-          <h2>🚨 신고 관리</h2>
-          <div class="filters">
-            <label>
-              <input type="radio" name="reportStatus" value="p" checked /> 대기 중
-            </label>
-            <label>
-              <input type="radio" name="reportStatus" value="a" /> 승인됨
-            </label>
-            <label>
-              <input type="radio" name="reportStatus" value="r" /> 거부됨
-            </label>
-          </div>
-
-          <!-- 대량 작업 툴바 -->
-          <div class="bulk-actions" id="bulkActionsReports" style="display: none;">
-            <label class="select-all-label">
-              <input type="checkbox" id="selectAllReports" />
-              <span>전체 선택</span>
-            </label>
-            <span class="selected-count">선택됨: <strong id="selectedCountReports">0</strong>개</span>
-            <div class="bulk-buttons">
-              <button class="btn btn-approve" data-bulk-action="approve-reports">✅ 승인</button>
-              <button class="btn btn-reject" data-bulk-action="reject-reports">❌ 거부</button>
-            </div>
-          </div>
-
-          <div id="reportsList" class="data-list">
-            <div class="loading">신고 목록을 불러오는 중...</div>
-          </div>
-        </div>
-
-        <!-- 삭제된 시간표 탭 -->
-        <div id="tab-removed" class="tab-pane">
-          <h2>🗑️ 삭제된 시간표</h2>
-
-          <!-- 대량 작업 툴바 -->
-          <div class="bulk-actions" id="bulkActionsRemoved" style="display: none;">
-            <label class="select-all-label">
-              <input type="checkbox" id="selectAllRemoved" />
-              <span>전체 선택</span>
-            </label>
-            <span class="selected-count">선택됨: <strong id="selectedCountRemoved">0</strong>개</span>
-            <div class="bulk-buttons">
-              <button class="btn btn-restore" data-bulk-action="restore-removed">♻️ 복구</button>
-              <button class="btn btn-delete" data-bulk-action="permanently-delete-bulk">🗑️ 영구 삭제</button>
-            </div>
-          </div>
-
-          <div id="removedList" class="data-list">
-            <div class="loading">삭제된 시간표를 불러오는 중...</div>
-          </div>
-        </div>
-
-        <!-- 숨겨진 시간표 탭 -->
-        <div id="tab-hidden" class="tab-pane">
-          <h2>👁️ 숨겨진 시간표</h2>
-
-          <!-- 대량 작업 툴바 -->
-          <div class="bulk-actions" id="bulkActionsHidden" style="display: none;">
-            <label class="select-all-label">
-              <input type="checkbox" id="selectAllHidden" />
-              <span>전체 선택</span>
-            </label>
-            <span class="selected-count">선택됨: <strong id="selectedCountHidden">0</strong>개</span>
-            <div class="bulk-buttons">
-              <button class="btn btn-restore" data-bulk-action="unhide-bulk">👁️ 숨김 해제</button>
-              <button class="btn btn-delete" data-bulk-action="delete-hidden-bulk">🗑️ 삭제</button>
-            </div>
-          </div>
-
-          <div id="hiddenList" class="data-list">
-            <div class="loading">숨겨진 시간표를 불러오는 중...</div>
-          </div>
-        </div>
-
-        <!-- 전체 시간표 탭 -->
-        <div id="tab-all" class="tab-pane">
-          <h2>📋 전체 시간표</h2>
-          <div class="filters">
-            <input
-              type="text"
-              id="channelFilter"
-              placeholder="채널 ID로 검색..."
-              style="padding: 8px 12px; border: 1px solid #333; background: #2a2a2a; color: #e0e0e0; border-radius: 4px; width: 250px;"
-            />
-            <button id="searchBtn" class="btn btn-approve" style="margin-left: 10px;">🔍 검색</button>
-            <button id="clearFilterBtn" class="btn btn-view" style="margin-left: 5px;">✖️ 초기화</button>
-            <select
-              id="sortSelect"
-              style="margin-left: 20px; padding: 8px 12px; border: 1px solid #333; background: #2a2a2a; color: #e0e0e0; border-radius: 4px;"
-            >
-              <option value="date">📅 업로드 날짜</option>
-              <option value="score">📊 점수</option>
-              <option value="likes">👍 좋아요</option>
-              <option value="views">👁️ 조회수</option>
-              <option value="week">⏰ 시간표 주차</option>
-            </select>
-            <button
-              id="sortOrderBtn"
-              class="btn btn-view"
-              style="margin-left: 5px; padding: 8px 12px;"
-              data-order="desc"
-              title="정렬 순서 변경"
-            >
-              ⬇️
-            </button>
-          </div>
-
-          <!-- 대량 작업 툴바 -->
-          <div class="bulk-actions" id="bulkActionsAll" style="display: none;">
-            <label class="select-all-label">
-              <input type="checkbox" id="selectAllAll" />
-              <span>전체 선택</span>
-            </label>
-            <span class="selected-count">선택됨: <strong id="selectedCountAll">0</strong>개</span>
-            <div class="bulk-buttons">
-              <button class="btn btn-delete" data-bulk-action="delete-all-bulk">🗑️ 삭제</button>
-              <button class="btn btn-view" data-bulk-action="hide-all-bulk">👁️ 숨기기</button>
-            </div>
-          </div>
-
-          <div id="allTimetablesList" class="data-list">
-            <div class="loading">전체 시간표를 불러오는 중...</div>
-          </div>
-        </div>
-
-        <!-- 그룹 관리 탭 -->
-        <div id="tab-groups" class="tab-pane">
-          <h2>👥 스트리머 그룹 관리</h2>
-          <p style="color: #999; font-size: 14px; margin-bottom: 20px;">
-            같은 그룹으로 등록된 스트리머들은 팝업에서 서로의 시간표를 쉽게 확인할 수 있습니다.
-          </p>
-
-          <!-- 그룹 추가 폼 -->
-          <div class="form-section">
-            <h3>➕ 새 그룹 추가</h3>
-            <div class="form-group">
-              <label>그룹 이름</label>
-              <input
-                type="text"
-                id="groupNameInput"
-                class="input-field"
-                placeholder="예: 우왁굳과 친구들"
-              />
-            </div>
-            <div class="form-group">
-              <label>채널 ID 목록</label>
-              <textarea
-                id="groupChannelsInput"
-                class="input-field"
-                rows="5"
-                placeholder="channel1&#10;channel2&#10;channel3&#10;&#10;또는 쉼표로 구분: channel1, channel2, channel3"
-              ></textarea>
-              <p style="font-size: 12px; color: #666; margin-top: 5px;">
-                ℹ️ 채널 ID를 줄바꿈 또는 쉼표(,)로 구분하여 입력하세요
-              </p>
-            </div>
-            <button id="addGroupBtn" class="btn btn-approve">💾 그룹 추가</button>
-          </div>
-
-          <!-- 기존 그룹 목록 -->
-          <div class="groups-section">
-            <h3>📋 기존 그룹 목록</h3>
-            <div id="groupsList" class="data-list">
-              <div class="loading">그룹 목록을 불러오는 중...</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 그룹 제보 탭 -->
-        <div id="tab-groupReports" class="tab-pane">
-          <h2>📮 그룹 제보</h2>
-          <p class="tab-desc">
-            사용자가 팝업에서 보낸 그룹 정보 제보입니다. <b>반영</b>하면 그룹 목록에 바로 적용됩니다.
-          </p>
-          <div class="filters">
-            <label><input type="radio" name="groupReportStatus" value="p" checked /> 대기 중</label>
-            <label><input type="radio" name="groupReportStatus" value="a" /> 반영됨</label>
-            <label><input type="radio" name="groupReportStatus" value="r" /> 거절됨</label>
-          </div>
-          <div id="groupReportsList" class="data-list">
-            <div class="loading">그룹 제보를 불러오는 중...</div>
-          </div>
+    <!-- 인증 확인 중 / 권한 없음 -->
+    <div id="gate" class="gate">
+      <div class="gate-card">
+        <div class="brand-mark lg"><svg class="ic"><use href="#i-cal" /></svg></div>
+        <p id="gateMessage">관리자 권한을 확인하고 있어요…</p>
+        <div id="gateDenied" hidden>
+          <p class="muted">이 페이지는 관리자만 쓸 수 있어요. 관리자 목록(/config/admins)에 아래 ID를 추가해 주세요.</p>
+          <code id="gateUid" class="mono-box"></code>
         </div>
       </div>
     </div>
+
+    <div id="app" class="app" hidden>
+      <!-- 상단 바 -->
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand">
+            <span class="brand-mark"><svg class="ic"><use href="#i-cal" /></svg></span>
+            <span class="brand-name">치지직 시간표 <span class="brand-sub">관리자</span></span>
+          </div>
+          <nav class="nav" id="nav">
+            <button class="nav-btn" data-view="inbox">
+              <svg class="ic"><use href="#i-inbox" /></svg>검토함<span class="badge" id="navInboxBadge" hidden></span>
+            </button>
+            <button class="nav-btn" data-view="timetables">
+              <svg class="ic"><use href="#i-grid" /></svg>시간표
+            </button>
+            <button class="nav-btn" data-view="groups">
+              <svg class="ic"><use href="#i-users" /></svg>그룹
+            </button>
+          </nav>
+          <div class="topbar-right">
+            <span class="admin-id" id="adminId" title=""></span>
+            <button class="icon-btn" id="refreshBtn" title="새로고침"><svg class="ic"><use href="#i-refresh" /></svg></button>
+          </div>
+        </div>
+      </header>
+
+      <main class="main">
+        <!-- ========== 검토함 ========== -->
+        <section class="view" id="view-inbox" hidden>
+          <div class="view-head">
+            <div>
+              <h1>검토함</h1>
+              <p class="muted">관리자가 결정해야 하는 일을 모았어요. 처리하면 목록에서 바로 빠져요.</p>
+            </div>
+            <div class="segmented" id="inboxMode">
+              <button data-mode="pending" class="active">대기 중</button>
+              <button data-mode="done">처리 내역</button>
+            </div>
+          </div>
+          <div class="chips" id="inboxFilters"></div>
+          <div class="list" id="inboxList"></div>
+        </section>
+
+        <!-- ========== 시간표 ========== -->
+        <section class="view" id="view-timetables" hidden>
+          <div class="view-head">
+            <div>
+              <h1>시간표</h1>
+              <p class="muted" id="ttSummary"></p>
+            </div>
+            <div class="segmented" id="ttState">
+              <button data-state="active" class="active">공개</button>
+              <button data-state="hidden">숨김</button>
+              <button data-state="removed">휴지통</button>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="field search-field" id="ttChannelField">
+              <svg class="ic"><use href="#i-search" /></svg>
+              <input id="ttChannelInput" type="text" placeholder="채널 이름으로 찾기" autocomplete="off" />
+            </div>
+            <div id="ttChannelChip" class="filter-chip" hidden></div>
+            <select id="ttWeek" class="select"></select>
+            <select id="ttSort" class="select">
+              <option value="recent">최근 등록순</option>
+              <option value="score">점수순</option>
+              <option value="likes">좋아요순</option>
+              <option value="views">조회수순</option>
+              <option value="week">주차순</option>
+            </select>
+          </div>
+          <div id="ttChannelSearchSlot"></div>
+
+          <div class="tt-grid" id="ttGrid"></div>
+          <div class="load-more" id="ttMoreWrap" hidden>
+            <button class="btn btn-ghost" id="ttMore">더 불러오기</button>
+          </div>
+
+          <!-- 일괄 작업 바 -->
+          <div class="bulk-bar" id="bulkBar" hidden>
+            <span id="bulkCount"></span>
+            <button class="btn btn-ghost btn-sm" id="bulkSelectAll">전체 선택</button>
+            <button class="btn btn-ghost btn-sm" id="bulkClear">선택 해제</button>
+            <span class="spacer"></span>
+            <div id="bulkActions" class="bulk-actions"></div>
+          </div>
+        </section>
+
+        <!-- ========== 그룹 ========== -->
+        <section class="view" id="view-groups" hidden>
+          <div class="view-head">
+            <div>
+              <h1>그룹</h1>
+              <p class="muted">같은 그룹 멤버끼리는 팝업에서 바로 오갈 수 있어요.</p>
+            </div>
+            <button class="btn btn-accent" id="newGroupBtn"><svg class="ic"><use href="#i-plus" /></svg>새 그룹</button>
+          </div>
+          <div class="toolbar">
+            <div class="field search-field">
+              <svg class="ic"><use href="#i-search" /></svg>
+              <input id="groupFilter" type="text" placeholder="그룹 이름이나 멤버 이름으로 찾기" autocomplete="off" />
+            </div>
+            <select id="groupSort" class="select">
+              <option value="name">이름순</option>
+              <option value="week">이번 주 등록 많은 순</option>
+              <option value="size">멤버 많은 순</option>
+              <option value="recent">최근 만든 순</option>
+            </select>
+          </div>
+          <div class="group-table" id="groupList"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 옆 패널 (시간표 상세 / 그룹 편집) -->
+    <div class="drawer" id="drawer" hidden>
+      <div class="drawer-overlay" data-drawer-close></div>
+      <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+        <header class="drawer-head">
+          <h2 id="drawerTitle"></h2>
+          <button class="icon-btn" data-drawer-close title="닫기 (Esc)"><svg class="ic"><use href="#i-x" /></svg></button>
+        </header>
+        <div class="drawer-body" id="drawerBody"></div>
+        <footer class="drawer-foot" id="drawerFoot"></footer>
+      </aside>
+    </div>
+
+    <!-- 이미지 크게 보기 -->
+    <div class="lightbox" id="lightbox" hidden>
+      <img id="lightboxImg" alt="시간표 크게 보기" />
+    </div>
+
+    <div class="toast-stack" id="toasts"></div>
 
     <!-- Firebase SDK -->
     <script src="firebase-sdk/firebase-app-compat.js"></script>
@@ -279,13 +191,14 @@
     <script src="utils.js"></script>
     <script src="firebase-service.js"></script>
 
-    <!-- 관리자 설정 -->
+    <!-- 관리자 설정 / 이미지 호스팅 / 채널 검색 -->
     <script src="admin-config.js"></script>
     <script src="image-host-config.js"></script>
     <script src="image-host.js"></script>
+    <script src="channel-search.js"></script>
 
     <!-- 관리자 로직 -->
-    <script src="admin-group-reports.js"></script>
+    <script src="admin-service.js"></script>
     <script src="admin.js"></script>
   </body>
 </html>
