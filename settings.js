@@ -31,6 +31,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 // ============================================================
 
 async function initDirectUpload() {
+  // 배포판(FlareBridge 권한 없음)에서는 키 입력 카드를 보여 주지 않는다
+  if (!isImageHostSupported()) {
+    document.getElementById("uploadSection").style.display = "none";
+    return;
+  }
   const keyInput = document.getElementById("uploadApiKeyInput");
   const saveBtn = document.getElementById("saveUploadKeyBtn");
   const allToggle = document.getElementById("uploadForAllToggle");

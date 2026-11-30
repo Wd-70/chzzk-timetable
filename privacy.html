@@ -155,8 +155,8 @@
         <h1 style="font-size: 28px;">Privacy Policy</h1>
 
         <div class="meta">
-            <strong>최종 수정일 / Last Updated:</strong> 2025년 11월 18일 / November 18, 2025<br>
-            <strong>버전 / Version:</strong> 1.1.0
+            <strong>최종 수정일 / Last Updated:</strong> 2026년 12월 1일 / December 1, 2026<br>
+            <strong>버전 / Version:</strong> 1.2.0
         </div>
 
         <div class="lang-toggle">
@@ -174,8 +174,20 @@
                 <li><strong>익명 사용자 ID</strong>: Firebase 익명 인증을 통해 자동 생성되는 고유 식별자</li>
                 <li><strong>시간표 업로드 기록</strong>: 사용자가 업로드한 시간표 정보 (이미지 URL, 채널 ID, 업로드 시간)</li>
                 <li><strong>투표 기록</strong>: 좋아요/싫어요 투표 내역</li>
-                <li><strong>신고 기록</strong>: 잘못된 시간표 신고 내역</li>
+                <li><strong>신고 기록</strong>: 잘못된 시간표 신고 내역 (신고 사유, 사용자가 직접 적은 내용 포함)</li>
+                <li><strong>그룹 제보 기록</strong>: 스트리머 그룹 정보 정정 제보 (제보 유형, 관련 채널 ID, 사용자가 직접 적은 설명)</li>
             </ul>
+
+            <h3>사용자의 기기에만 저장되는 정보</h3>
+            <p>다음 정보는 브라우저 저장소에만 보관되며 서버로 전송하지 않습니다.</p>
+            <ul>
+                <li>최근 본 채널과 고정한 채널 목록</li>
+                <li>확장 프로그램 설정 (라이브 화면 버튼 표시, 외부 사이트 업로드 설정 등)</li>
+                <li>빠른 표시를 위한 시간표 캐시</li>
+            </ul>
+
+            <h3>외부 사이트 업로드 (선택 기능)</h3>
+            <p>사용자가 설정에서 직접 켠 경우에만 동작합니다. 사용자가 고른 이미지의 주소만 시간표로 저장하며, 방문한 페이지의 내용이나 방문 기록은 수집하지 않습니다.</p>
 
             <h3>수집하지 않는 정보</h3>
             <ul>
@@ -191,6 +203,7 @@
                 <li>시간표 데이터 저장 및 표시</li>
                 <li>중복 투표 방지</li>
                 <li>잘못된 시간표 관리 및 검증</li>
+                <li>스트리머 그룹 정보 정리</li>
                 <li>서비스 품질 향상</li>
             </ul>
 
@@ -226,7 +239,7 @@
                 <li><strong>Google Firebase</strong>: 데이터 저장 및 인증<br>
                     <a href="https://firebase.google.com/support/privacy" target="_blank">Firebase 개인정보 처리방침</a>
                 </li>
-                <li><strong>Chzzk API</strong>: 채널 정보 조회<br>
+                <li><strong>Chzzk API</strong>: 채널 정보·채널 검색·다시보기 정보 조회<br>
                     <a href="https://policy.naver.com/policy/privacy.html" target="_blank">네이버 개인정보 처리방침</a>
                 </li>
             </ul>
@@ -254,8 +267,20 @@
                 <li><strong>Anonymous User ID</strong>: Unique identifier automatically generated through Firebase anonymous authentication</li>
                 <li><strong>Timetable Upload Records</strong>: Information about timetables uploaded by users (image URL, channel ID, upload time)</li>
                 <li><strong>Voting Records</strong>: Like/dislike voting history</li>
-                <li><strong>Report Records</strong>: Records of reported incorrect timetables</li>
+                <li><strong>Report Records</strong>: Records of reported incorrect timetables (including the reason and any text written by the user)</li>
+                <li><strong>Group Report Records</strong>: Reports correcting streamer group information (report type, related channel IDs, and the description written by the user)</li>
             </ul>
+
+            <h3>Information Stored Only on Your Device</h3>
+            <p>The following is kept only in your browser storage and is never sent to our servers.</p>
+            <ul>
+                <li>Recently viewed and pinned channels</li>
+                <li>Extension settings (live page button, external upload settings, etc.)</li>
+                <li>Timetable cache for faster display</li>
+            </ul>
+
+            <h3>External Site Upload (Optional Feature)</h3>
+            <p>Works only when you turn it on in settings. Only the address of the image you choose is saved as a timetable; the content of the pages you visit and your browsing history are not collected.</p>
 
             <h3>Information We Don't Collect</h3>
             <ul>
@@ -271,6 +296,7 @@
                 <li>Storing and displaying timetable data</li>
                 <li>Preventing duplicate voting</li>
                 <li>Managing and verifying incorrect timetables</li>
+                <li>Keeping streamer group information accurate</li>
                 <li>Improving service quality</li>
             </ul>
 
@@ -306,7 +332,7 @@
                 <li><strong>Google Firebase</strong>: Data storage and authentication<br>
                     <a href="https://firebase.google.com/support/privacy" target="_blank">Firebase Privacy Policy</a>
                 </li>
-                <li><strong>Chzzk API</strong>: Channel information lookup<br>
+                <li><strong>Chzzk API</strong>: Channel information, channel search and replay (VOD) lookup<br>
                     <a href="https://policy.naver.com/policy/privacy_en.html" target="_blank">Naver Privacy Policy</a>
                 </li>
             </ul>

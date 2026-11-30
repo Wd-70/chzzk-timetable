@@ -1,7 +1,7 @@
 # 개인정보 처리방침 (Privacy Policy)
 
-**최종 수정일:** 2025년 11월 18일
-**버전:** 1.1.0
+**최종 수정일:** 2026년 12월 1일
+**버전:** 1.2.0
 
 ---
 
@@ -15,7 +15,17 @@
 - **익명 사용자 ID**: Firebase 익명 인증을 통해 자동 생성되는 고유 식별자
 - **시간표 업로드 기록**: 사용자가 업로드한 시간표 정보 (이미지 URL, 채널 ID, 업로드 시간)
 - **투표 기록**: 좋아요/싫어요 투표 내역
-- **신고 기록**: 잘못된 시간표 신고 내역
+- **신고 기록**: 잘못된 시간표 신고 내역 (신고 사유, 사용자가 직접 적은 내용 포함)
+- **그룹 제보 기록**: 스트리머 그룹 정보 정정 제보 (제보 유형, 관련 채널 ID, 사용자가 직접 적은 설명)
+
+#### 사용자의 기기에만 저장되는 정보
+다음 정보는 브라우저 저장소에만 보관되며 서버로 전송하지 않습니다.
+- 최근 본 채널과 고정한 채널 목록
+- 확장 프로그램 설정 (라이브 화면 버튼 표시, 외부 사이트 업로드 설정 등)
+- 빠른 표시를 위한 시간표 캐시
+
+#### 외부 사이트 업로드 (선택 기능)
+사용자가 설정에서 직접 켠 경우에만 동작합니다. 사용자가 고른 이미지의 주소만 시간표로 저장하며, 방문한 페이지의 내용이나 방문 기록은 수집하지 않습니다.
 
 #### 수집하지 않는 정보
 - 이메일 주소
@@ -30,6 +40,7 @@
 - 시간표 데이터 저장 및 표시
 - 중복 투표 방지
 - 잘못된 시간표 관리 및 검증
+- 스트리머 그룹 정보 정리
 - 서비스 품질 향상
 
 ### 3. 정보 저장 및 보안
@@ -73,7 +84,7 @@
 
 - **Google Firebase**: 데이터 저장 및 인증
   - [Firebase 개인정보 처리방침](https://firebase.google.com/support/privacy)
-- **Chzzk API**: 채널 정보 조회
+- **Chzzk API**: 채널 정보·채널 검색·다시보기 정보 조회
   - [네이버 개인정보 처리방침](https://policy.naver.com/policy/privacy.html)
 
 ### 9. 아동 개인정보 보호
@@ -104,7 +115,17 @@ The **Chzzk Timetable** extension collects the following information:
 - **Anonymous User ID**: Unique identifier automatically generated through Firebase anonymous authentication
 - **Timetable Upload Records**: Information about timetables uploaded by users (image URL, channel ID, upload time)
 - **Voting Records**: Like/dislike voting history
-- **Report Records**: Records of reported incorrect timetables
+- **Report Records**: Records of reported incorrect timetables (including the reason and any text written by the user)
+- **Group Report Records**: Reports correcting streamer group information (report type, related channel IDs, and the description written by the user)
+
+#### Information Stored Only on Your Device
+The following is kept only in your browser storage and is never sent to our servers.
+- Recently viewed and pinned channels
+- Extension settings (live page button, external upload settings, etc.)
+- Timetable cache for faster display
+
+#### External Site Upload (Optional Feature)
+Works only when you turn it on in settings. Only the address of the image you choose is saved as a timetable; the content of the pages you visit and your browsing history are not collected.
 
 #### Information We Don't Collect
 - Email addresses
@@ -119,6 +140,7 @@ Collected information is used only for:
 - Storing and displaying timetable data
 - Preventing duplicate voting
 - Managing and verifying incorrect timetables
+- Keeping streamer group information accurate
 - Improving service quality
 
 ### 3. Data Storage and Security
@@ -162,7 +184,7 @@ This extension uses the following services:
 
 - **Google Firebase**: Data storage and authentication
   - [Firebase Privacy Policy](https://firebase.google.com/support/privacy)
-- **Chzzk API**: Channel information lookup
+- **Chzzk API**: Channel information, channel search and replay (VOD) lookup
   - [Naver Privacy Policy](https://policy.naver.com/policy/privacy_en.html)
 
 ### 9. Children's Privacy

@@ -165,7 +165,7 @@ const AdminData = {
   async permanentlyDelete(timetable) {
     await ensureAuthenticated();
     let imageError = null;
-    if (timetable.imageUrl) {
+    if (timetable.imageUrl && isImageHostSupported()) {
       try {
         await deleteHostedImageByUrl(timetable.imageUrl);
       } catch (error) {

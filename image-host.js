@@ -63,7 +63,23 @@ async function getImageHostApiKey() {
  * 기본은 관리자 전용. 설정에서 `directUploadForAll`을 켜면 일반 사용자에게도
  * 노출된다(키가 공용으로 제공될 때를 대비한 스위치).
  */
+/**
+ * 이 빌드가 이미지 호스팅(FlareBridge)을 쓸 수 있는가.
+ * 관리자용 로컬 빌드만 매니페스트에 FlareBridge 호스트 권한이 있고,
+ * 스토어 배포판은 create-zip.ps1이 패키징할 때 권한과 API 키를 뺀다.
+ * 배포판에서는 키가 필요한 기능(직접 업로드, 업로드 이미지 정리)을 모두 숨긴다.
+ */
+function isImageHostSupported() {
+  try {
+    const perms = chrome.runtime.getManifest().host_permissions || [];
+    return perms.some((p) => p.startsWith('https://flarebridge.vercel.app/'));
+  } catch {
+    return false;
+  }
+}
+
 async function isDirectUploadAvailable(isAdminUser) {
+  if (!isImageHostSupported()) return false;
   if (isAdminUser) return true;
   const stored = await chrome.storage.local.get(IMAGE_HOST_ALLOW_ALL_STORAGE);
   return stored[IMAGE_HOST_ALLOW_ALL_STORAGE] === true;
