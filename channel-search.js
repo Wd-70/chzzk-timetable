@@ -4,9 +4,8 @@
 // 로그인 쿠키 없이 동작하고, 확장 페이지는 host_permissions 덕분에 CORS 제약이 없다.
 // 비공식 API라 바뀔 수 있으므로 실패하면 URL/ID 직접 입력으로 안내한다.
 //
-// 의존: utils.js의 extractChannelId
+// 의존: platform.js(chzzkApiUrl), utils.js의 extractChannelId
 
-const CHANNEL_SEARCH_ENDPOINT = 'https://api.chzzk.naver.com/service/v1/search/channels';
 const CHANNEL_SEARCH_DEBOUNCE_MS = 300;
 const channelSearchCache = new Map(); // `${keyword}::${size}` → Promise<Channel[]>
 
@@ -38,7 +37,7 @@ function looksLikeChannelRef(raw) {
  */
 async function resolveChannel(channelId) {
   try {
-    const res = await fetch(`https://api.chzzk.naver.com/service/v1/channels/${channelId}`);
+    const res = await fetch(chzzkApiUrl(`service/v1/channels/${channelId}`));
     if (!res.ok) return null;
     const data = await res.json();
     const c = data.content || {};
@@ -116,7 +115,7 @@ function searchChzzkChannels(keyword, { size = 6 } = {}) {
   const key = `${q}::${size}`;
   if (channelSearchCache.has(key)) return channelSearchCache.get(key);
 
-  const url = `${CHANNEL_SEARCH_ENDPOINT}?keyword=${encodeURIComponent(q)}&offset=0&size=${size}&withFirstChannelContent=false`;
+  const url = `${chzzkApiUrl('service/v1/search/channels')}?keyword=${encodeURIComponent(q)}&offset=0&size=${size}&withFirstChannelContent=false`;
   const promise = fetch(url)
     .then((res) => {
       if (!res.ok) throw new Error(`검색 실패 (${res.status})`);

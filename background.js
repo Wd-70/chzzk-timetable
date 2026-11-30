@@ -23,6 +23,7 @@ importScripts(
   "firebase-sdk/firebase-auth-compat.js",
   "firebase-sdk/firebase-firestore-compat.js",
   // 외부 사이트 등록 창의 채널 이름 검색을 중계한다 (페이지에서는 치지직 API가 CORS로 막힘)
+  "platform.js",
   "channel-search.js"
 );
 
@@ -484,7 +485,7 @@ async function registerExternalUploadScript() {
         id: EXTERNAL_SCRIPT_ID,
         matches: ["<all_urls>"],
         excludeMatches: ["https://chzzk.naver.com/*"],
-        js: ["channel-directory.js", "channel-search.js", "external-upload.js"],
+        js: ["platform.js", "channel-directory.js", "channel-search.js", "external-upload.js"],
         css: ["external-upload.css"],
         runAt: "document_idle",
         allFrames: true,

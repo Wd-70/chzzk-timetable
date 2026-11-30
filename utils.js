@@ -242,7 +242,7 @@ function isValidImageUrl(url) {
  * @returns {Promise<any|null>}
  */
 async function getCache(key, maxAge = 60 * 60 * 1000) {
-  const result = await chrome.storage.local.get(key);
+  const result = await AppStorage.get(key);
   const cached = result[key];
 
   if (!cached) return null;
@@ -250,7 +250,7 @@ async function getCache(key, maxAge = 60 * 60 * 1000) {
   const age = Date.now() - cached.timestamp;
   if (age > maxAge) {
     // 캐시 만료
-    await chrome.storage.local.remove(key);
+    await AppStorage.remove(key);
     return null;
   }
 
@@ -263,7 +263,7 @@ async function getCache(key, maxAge = 60 * 60 * 1000) {
  * @param {any} data
  */
 async function setCache(key, data) {
-  await chrome.storage.local.set({
+  await AppStorage.set({
     [key]: {
       data: data,
       timestamp: Date.now()
@@ -389,7 +389,7 @@ async function getChannelBasicInfo(channelId) {
   }
 
   try {
-    const response = await fetch(`https://api.chzzk.naver.com/service/v1/channels/${channelId}`);
+    const response = await fetch(chzzkApiUrl(`service/v1/channels/${channelId}`));
     if (!response.ok) {
       throw new Error('채널 정보 조회 실패');
     }
@@ -421,7 +421,7 @@ async function getChannelBasicInfo(channelId) {
 async function getChannelLiveStatus(channelId, timeoutMs = LIVE_STATUS_TIMEOUT_MS) {
   try {
     const resp = await fetchWithTimeout(
-      `https://api.chzzk.naver.com/service/v2/channels/${channelId}/live-detail`,
+      chzzkApiUrl(`service/v2/channels/${channelId}/live-detail`),
       timeoutMs
     );
     if (!resp.ok) return false;
@@ -464,7 +464,7 @@ function extractVideoNo(url) {
  */
 async function getVideoChannel(videoNo) {
   try {
-    const res = await fetchWithTimeout(`https://api.chzzk.naver.com/service/v3/videos/${videoNo}`, 4000);
+    const res = await fetchWithTimeout(chzzkApiUrl(`service/v3/videos/${videoNo}`), 4000);
     if (!res.ok) return null;
     const c = (await res.json()).content || {};
     const channelId = c.channel?.channelId;
