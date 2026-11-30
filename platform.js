@@ -58,4 +58,8 @@ const Platform = {
 
   /** 채널 이름을 알게 됐을 때 (웹앱은 문서 제목을 바꾼다) */
   setTitle() {},
+
+  /** 채널 화면 · 선택 화면을 다 그린 뒤 (웹앱은 공유받은 이미지를 등록 칸에 넣는다) */
+  afterChannelOpen() {},
+  afterPicker() {},
 };

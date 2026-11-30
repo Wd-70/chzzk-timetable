@@ -14,11 +14,23 @@
 
 `popup.html`의 `ext-only` 요소는 웹에서 숨고, `web-only` 요소(`hidden`)는 웹에서만 보인다.
 
+## 앱처럼 쓰기 (PWA)
+
+- `manifest.webmanifest` + `sw.js`: 홈 화면에 추가(설치) · 오프라인 실행. 서비스 워커는 항상 네트워크를 먼저 쓰고
+  안 될 때만 캐시를 쓴다. 캐시 이름에 빌드 시각이 들어가 배포할 때마다 예전 캐시를 지운다.
+  `/api/`와 다른 도메인(Firestore · 이미지)은 건드리지 않는다.
+- 설치 안내: 선택 화면 아래 카드. 안드로이드 크롬은 설치 창, iOS는 '공유 → 홈 화면에 추가' 안내 시트.
+- 공유받기(`share_target`, 설치한 안드로이드만): 카페 · X 앱의 '공유 → 치지직 시간표'가 `/share?title&text&url`로 들어온다.
+  - 이미지 주소가 있으면 → 채널을 고르면 그 채널 화면의 등록 칸에 넣어 준다 (`Platform.afterChannelOpen`)
+  - 치지직 주소면 → 그 채널을 연다
+  - 글 주소뿐이면 → '이미지 주소 복사 → 붙여넣기' 안내
+  - 공유받은 값은 탭을 닫을 때까지 `sessionStorage`에만 둔다
+
 ## 폴더
 
 ```
 web/
-├─ src/                 웹 전용 파일 (platform.js · web.css · _headers)
+├─ src/                 웹 전용 파일 (platform.js · web.css · sw.js · manifest · icons/ · _headers)
 ├─ functions/api/chzzk/ 치지직 중계 — 허용한 4개 경로만, 엣지 캐시
 ├─ build.mjs            popup.html → index.html + 공용 모듈 복사 → dist/
 └─ wrangler.toml

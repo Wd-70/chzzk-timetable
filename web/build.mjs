@@ -41,10 +41,12 @@ copy(path.join(ROOT, 'image-host-config.example.js'), path.join(DIST, 'image-hos
 for (const f of fs.readdirSync(path.join(ROOT, 'firebase-sdk'))) {
   copy(path.join(ROOT, 'firebase-sdk', f), path.join(DIST, 'firebase-sdk', f));
 }
-for (const f of ['icon16.png', 'icon48.png', 'icon128.png']) {
-  copy(path.join(ROOT, 'images', f), path.join(DIST, 'icons', f));
-}
-for (const f of fs.readdirSync(SRC)) copy(path.join(SRC, f), path.join(DIST, f));
+fs.cpSync(SRC, DIST, { recursive: true });
+
+// 서비스 워커 캐시 이름에 빌드 시각을 넣는다 → 배포할 때마다 예전 캐시를 버린다
+const BUILD = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+const swPath = path.join(DIST, 'sw.js');
+fs.writeFileSync(swPath, fs.readFileSync(swPath, 'utf8').replace('__BUILD__', BUILD));
 
 // index.html = popup.html + 웹 설정
 // 주소가 /live/… 처럼 깊어도 파일을 찾도록 상대 경로를 절대 경로로 바꾼다.
@@ -59,9 +61,15 @@ swap('<meta charset="UTF-8" />', [
   '<meta charset="UTF-8" />',
   '    <meta name="description" content="치지직 스트리머의 주간 방송 시간표를 커뮤니티와 함께 공유하고 확인해요." />',
   '    <meta name="theme-color" content="#0f1012" />',
-  '    <link rel="icon" href="/icons/icon48.png" />',
-  '    <link rel="apple-touch-icon" href="/icons/icon128.png" />',
+  '    <meta name="apple-mobile-web-app-capable" content="yes" />',
+  '    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
+  '    <meta name="apple-mobile-web-app-title" content="치지직 시간표" />',
+  '    <link rel="manifest" href="/manifest.webmanifest" />',
+  '    <link rel="icon" href="/icons/favicon-48.png" />',
+  '    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />',
 ].join('\n'));
+// 노치 · 홈 표시줄 영역까지 쓰고 safe-area로 비켜 간다 (web.css)
+swap('content="width=device-width, initial-scale=1.0"', 'content="width=device-width, initial-scale=1.0, viewport-fit=cover"');
 swap('<link rel="stylesheet" href="/image-fallback.css" />', '<link rel="stylesheet" href="/image-fallback.css" />\n    <link rel="stylesheet" href="/web.css" />');
 swap('<body>', '<body class="is-web">');
 fs.writeFileSync(path.join(DIST, 'index.html'), html);

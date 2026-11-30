@@ -5,8 +5,10 @@
 //   - 치지직 API: 브라우저에서 직접 부르면 CORS로 막혀서, 같은 도메인의 중계 함수(/api/chzzk/…)로
 //   - 저장소: localStorage (chrome.storage.local과 같은 모양으로 감쌈)
 //   - 주소: /{채널ID} · /live/{채널ID} · /video/{번호} — 치지직 주소에서 도메인만 바꿔도 열린다
+//   - 공유받기: /share (설치한 앱에 카페 · X에서 공유) → 이미지 주소를 채널 화면 등록 칸에 넣어 준다
+//   - 설치: 홈 화면에 추가 안내, 서비스 워커
 //
-// 공용 모듈보다 먼저 불러와야 한다. (뷰어 등 화면 코드는 함수 안에서만 DOM을 만진다)
+// 공용 모듈보다 먼저 불러와야 한다. (화면 코드는 함수 안에서만 DOM을 만진다)
 
 function chzzkApiUrl(path) {
   return '/api/chzzk/' + String(path).replace(/^\/+/, '');
@@ -71,6 +73,67 @@ const CHZZK_ORIGIN = 'https://chzzk.naver.com';
 const CHANNEL_PATH = /^\/(?:live\/)?([0-9a-f]{32})\/?$/i;
 const VIDEO_PATH = /^\/video\/(\d+)\/?$/;
 
+// ============================================================
+// 공유받기 (/share?title=&text=&url=)
+// 카페 · X 앱의 '공유'는 보통 글 주소를 넘긴다. 이미지 주소가 들어 있으면 바로 쓰고,
+// 글 주소뿐이면 이미지 주소를 복사해 붙여 넣는 방법을 안내한다.
+// ============================================================
+
+const SHARE_KEY = 'ctt:pendingShare';
+
+function isLikelyImageUrl(u) {
+  try {
+    const x = new URL(u);
+    if (x.protocol !== 'https:') return false;
+    if (/\.(png|jpe?g|gif|webp|avif)$/i.test(x.pathname)) return true;
+    if (x.hostname === 'pbs.twimg.com' && x.pathname.startsWith('/media/')) return true; // X 이미지
+    if (/phinf\.pstatic\.net$/.test(x.hostname)) return true; // 네이버 카페 · 블로그 이미지
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** 공유로 넘어온 값들에서 치지직 주소 · 이미지 주소 · 글 주소를 골라낸다 */
+function parseShare(params) {
+  const blob = ['url', 'text', 'title'].map((k) => params.get(k) || '').join(' ');
+  const urls = [...new Set(blob.match(/https?:\/\/[^\s<>"']+/g) || [])];
+  const chzzk = urls.find((u) => /^https:\/\/chzzk\.naver\.com\//.test(u)) || null;
+  const image = urls.find(isLikelyImageUrl) || null;
+  const page = urls.find((u) => u !== chzzk && u !== image) || null;
+  return { chzzk, image, page };
+}
+
+const PendingShare = {
+  get() {
+    try {
+      return JSON.parse(sessionStorage.getItem(SHARE_KEY) || 'null');
+    } catch {
+      return null;
+    }
+  },
+  set(v) {
+    try {
+      sessionStorage.setItem(SHARE_KEY, JSON.stringify(v));
+    } catch {
+      // 무시
+    }
+  },
+  clear() {
+    try {
+      sessionStorage.removeItem(SHARE_KEY);
+    } catch {
+      // 무시
+    }
+  },
+};
+
+// /share로 들어왔으면 지금 한 번만 읽어 둔다 (주소는 곧 / 또는 /채널ID로 바뀐다)
+const sharedOnLoad = location.pathname.replace(/\/+$/, '') === '/share' ? parseShare(new URLSearchParams(location.search)) : null;
+if (sharedOnLoad && (sharedOnLoad.image || (sharedOnLoad.page && !sharedOnLoad.chzzk))) {
+  PendingShare.set({ image: sharedOnLoad.image, page: sharedOnLoad.page });
+}
+
 const Platform = {
   kind: 'web',
   _routed: false, // 첫 화면은 주소를 바꾸지 않고 정리만(replace)
@@ -80,9 +143,10 @@ const Platform = {
   async currentPageUrl() {
     const path = location.pathname;
     if (CHANNEL_PATH.test(path) || VIDEO_PATH.test(path)) return CHZZK_ORIGIN + path;
-    // 공유하기로 들어온 치지직 링크 (/?url=…)
-    const shared = new URLSearchParams(location.search).get('url') || '';
-    if (shared.includes('chzzk.naver.com')) return shared;
+    // 치지직 채널 · 방송 · 다시보기를 공유받았으면 그 채널로
+    if (sharedOnLoad?.chzzk) return sharedOnLoad.chzzk;
+    const asked = new URLSearchParams(location.search).get('url') || '';
+    if (asked.startsWith(CHZZK_ORIGIN + '/')) return asked;
     return null;
   },
 
@@ -107,6 +171,26 @@ const Platform = {
   setTitle(name) {
     document.title = name ? `${name} 시간표 · 치지직 시간표` : '치지직 시간표';
   },
+
+  /** 공유받은 이미지가 있으면 채널 화면의 등록 칸에 넣어 둔다 */
+  afterChannelOpen() {
+    const pending = PendingShare.get();
+    ShareBanner.remove();
+    if (!pending?.image) return;
+    PendingShare.clear();
+    const input = document.getElementById('imageUrlInput');
+    if (!input) return;
+    setUploadOpen(true);
+    input.value = pending.image;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('uploadSection')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showToast('공유한 이미지를 넣어 두었어요. 주차를 확인하고 등록하세요.', { duration: 4000 });
+  },
+
+  afterPicker() {
+    ShareBanner.render(PendingShare.get());
+    InstallCard.render();
+  },
 };
 
 // 뒤로/앞으로 가기: 뷰어가 열려 있으면 닫기만, 아니면 주소에 맞는 화면으로
@@ -124,6 +208,163 @@ window.addEventListener('popstate', () => {
     Platform._restoring = false;
   }
 });
+
+// ============================================================
+// 화면 조각 (선택 화면 위쪽에 끼워 넣는다)
+// ============================================================
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function iconEl(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'ic');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#' + name);
+  svg.appendChild(use);
+  return svg;
+}
+
+/** 공유받은 내용 안내: 어느 채널에 등록할지 고르게 한다 */
+const ShareBanner = {
+  remove() {
+    document.getElementById('webShareBanner')?.remove();
+  },
+  render(pending) {
+    this.remove();
+    if (!pending || (!pending.image && !pending.page)) return;
+
+    const box = el('div', 'web-banner');
+    box.id = 'webShareBanner';
+    const close = el('button', 'icon-btn icon-btn-sm web-banner-close');
+    close.type = 'button';
+    close.title = '공유 취소';
+    close.appendChild(iconEl('i-x'));
+    close.addEventListener('click', () => {
+      PendingShare.clear();
+      this.remove();
+    });
+
+    if (pending.image) {
+      const thumb = el('img', 'web-banner-thumb');
+      thumb.alt = '';
+      thumb.referrerPolicy = 'no-referrer';
+      thumb.src = pending.image;
+      const text = el('div', 'web-banner-text');
+      text.append(el('strong', '', '공유한 이미지를 시간표로 등록할게요'), el('span', '', '어느 채널의 시간표인가요? 아래에서 골라 주세요.'));
+      box.append(thumb, text, close);
+    } else {
+      const text = el('div', 'web-banner-text');
+      text.append(
+        el('strong', '', '공유한 글에서 이미지를 바로 찾지 못했어요'),
+        el('span', '', "글에서 시간표 이미지를 길게 눌러 '이미지 주소 복사' → 채널을 골라 등록 칸에 붙여 넣어 주세요.")
+      );
+      const open = el('a', 'web-banner-link', '글 열기');
+      open.href = pending.page;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      text.appendChild(open);
+      box.append(text, close);
+    }
+    const hero = document.querySelector('#pickerView .picker-hero');
+    hero?.after(box);
+  },
+};
+
+// ============================================================
+// 홈 화면에 추가 (설치)
+// - 안드로이드 크롬: 설치 창을 띄운다 (beforeinstallprompt)
+// - iOS Safari: 공유 → 홈 화면에 추가 안내
+// - 이미 앱으로 열었거나, 닫기를 눌렀으면 보이지 않는다
+// ============================================================
+
+const INSTALL_DISMISS_KEY = 'installCardDismissed';
+let deferredInstall = null;
+
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  InstallCard.render();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstall = null;
+  InstallCard.remove();
+});
+
+const InstallCard = {
+  remove() {
+    document.getElementById('webInstallCard')?.remove();
+  },
+  _seq: 0,
+  async render() {
+    // 선택 화면을 그릴 때와 설치 이벤트가 올 때 겹쳐 불려도 카드는 하나만
+    const seq = ++this._seq;
+    this.remove();
+    if (isStandalone() || document.getElementById('pickerView')?.hidden) return;
+    if (!deferredInstall && !isIOS()) return;
+    if ((await AppStorage.get(INSTALL_DISMISS_KEY))[INSTALL_DISMISS_KEY]) return;
+    if (seq !== this._seq) return;
+    this.remove();
+
+    const card = el('div', 'web-install');
+    card.id = 'webInstallCard';
+    const mark = el('span', 'web-install-mark');
+    mark.appendChild(iconEl('i-cal'));
+    const text = el('div', 'web-install-text');
+    text.append(
+      el('strong', '', '홈 화면에 추가'),
+      el('span', '', isIOS() ? '앱처럼 바로 열 수 있어요.' : '앱처럼 바로 열고, 카페 · X에서 공유로 시간표를 등록할 수 있어요.')
+    );
+    const go = el('button', 'btn btn-accent btn-sm', isIOS() ? '방법 보기' : '추가');
+    go.type = 'button';
+    go.addEventListener('click', async () => {
+      if (deferredInstall && !isIOS()) {
+        deferredInstall.prompt();
+        const { outcome } = await deferredInstall.userChoice;
+        deferredInstall = null;
+        if (outcome === 'accepted') this.remove();
+      } else {
+        openIOSInstallSheet();
+      }
+    });
+    const close = el('button', 'icon-btn icon-btn-sm');
+    close.type = 'button';
+    close.title = '닫기';
+    close.appendChild(iconEl('i-x'));
+    close.addEventListener('click', () => {
+      AppStorage.set({ [INSTALL_DISMISS_KEY]: true });
+      this.remove();
+    });
+    card.append(mark, text, go, close);
+    document.getElementById('pickerView')?.appendChild(card);
+  },
+};
+
+function openIOSInstallSheet() {
+  const body = el('div', 'web-steps');
+  const steps = [
+    ['Safari 아래쪽(또는 위쪽)의 ', '공유', ' 버튼을 눌러요.'],
+    ['목록을 내려 ', '홈 화면에 추가', '를 눌러요.'],
+    ['오른쪽 위 ', '추가', '를 누르면 끝이에요.'],
+  ];
+  steps.forEach(([a, b, c], i) => {
+    const row = el('div', 'web-step');
+    const num = el('span', 'web-step-num', String(i + 1));
+    const p = el('p');
+    p.append(a, el('strong', '', b), c);
+    row.append(num, p);
+    body.appendChild(row);
+  });
+  body.appendChild(el('p', 'web-steps-note', 'iPhone에서는 다른 앱의 공유 목록에 이 앱이 나타나지 않아요. 이미지 주소를 복사해 붙여 넣어 주세요.'));
+  Sheet.open('홈 화면에 추가', body);
+}
 
 // ============================================================
 // 시간표 전체화면 뷰어
@@ -195,7 +436,12 @@ const WebViewer = (() => {
   };
 })();
 
-// 웹에서만 보이는 안내
+// 웹에서만 보이는 안내 + 서비스 워커 (설치 · 오프라인 실행)
 document.addEventListener('DOMContentLoaded', () => {
-  document.querySelectorAll('.web-only').forEach((el) => (el.hidden = false));
+  document.querySelectorAll('.web-only').forEach((node) => (node.hidden = false));
 });
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('서비스 워커 등록 실패:', e));
+  });
+}

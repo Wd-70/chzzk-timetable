@@ -1,7 +1,7 @@
 # 개인정보 처리방침 (Privacy Policy)
 
 **최종 수정일:** 2026년 12월 1일
-**버전:** 1.2.0
+**버전:** 1.3.0
 
 ---
 
@@ -9,7 +9,7 @@
 
 ### 1. 수집하는 정보
 
-**치지직 시간표** 확장 프로그램은 다음과 같은 정보를 수집합니다:
+**치지직 시간표** 확장 프로그램과 웹 버전은 다음과 같은 정보를 수집합니다:
 
 #### 자동으로 생성되는 정보
 - **익명 사용자 ID**: Firebase 익명 인증을 통해 자동 생성되는 고유 식별자
@@ -26,6 +26,13 @@
 
 #### 외부 사이트 업로드 (선택 기능)
 사용자가 설정에서 직접 켠 경우에만 동작합니다. 사용자가 고른 이미지의 주소만 시간표로 저장하며, 방문한 페이지의 내용이나 방문 기록은 수집하지 않습니다.
+
+#### 웹 버전
+확장 프로그램과 같은 기능을 휴대폰 등 웹 브라우저에서 쓸 수 있는 웹 버전(https://chzzk-timetable.pages.dev)입니다. 수집하는 정보와 쓰임은 확장 프로그램과 같고, 다음이 다릅니다.
+- 익명 계정은 확장 프로그램과 별개로, 웹 브라우저마다 따로 만들어집니다.
+- 최근 본 채널, 고정한 채널, 시간표 캐시는 그 브라우저의 저장소(localStorage)에만 보관합니다.
+- 채널 정보·채널 검색·다시보기 정보는 Cloudflare에서 실행되는 중계 서버를 거쳐 치지직에 요청합니다. 중계 서버는 요청 내용(채널 ID, 검색어)을 저장하지 않습니다.
+- 홈 화면에 추가한 뒤 다른 앱에서 공유한 링크·이미지 주소는 기기 안에서만 처리하며, 사용자가 등록을 누른 이미지 주소만 시간표로 저장합니다.
 
 #### 수집하지 않는 정보
 - 이메일 주소
@@ -59,8 +66,8 @@
 사용자는 다음과 같은 권리를 가집니다:
 
 - **삭제권**: 본인이 업로드한 시간표를 언제든 삭제할 수 있습니다
-- **접근권**: 확장 프로그램에서 본인의 계정 ID를 확인할 수 있습니다
-- **철회권**: 확장 프로그램을 제거하여 서비스 사용을 중단할 수 있습니다
+- **접근권**: 확장 프로그램이나 웹 버전의 '내 계정'에서 본인의 계정 ID를 확인할 수 있습니다
+- **철회권**: 확장 프로그램을 제거하거나, 웹 버전의 사이트 데이터를 삭제해 서비스 사용을 중단할 수 있습니다
 
 **⚠️ 계정 ID 안전성:**
 각 기기마다 고유한 익명 계정 ID가 자동으로 생성됩니다. 이 ID는 다른 사람에게 노출되어도 안전하며, 계정 복원이나 다른 기기에서의 로그인에 사용할 수 없습니다. 브라우저 데이터 삭제 시 계정이 초기화되며 복구할 수 없습니다.
@@ -73,19 +80,21 @@
 
 ### 7. 쿠키 및 추적 기술
 
-이 확장 프로그램은:
+치지직 시간표(확장 프로그램 · 웹 버전)는:
 - **쿠키를 사용하지 않습니다**
 - **사용자 추적을 하지 않습니다**
 - **광고를 표시하지 않습니다**
 
 ### 8. 제3자 서비스
 
-이 확장 프로그램은 다음 서비스를 사용합니다:
+치지직 시간표는 다음 서비스를 사용합니다:
 
 - **Google Firebase**: 데이터 저장 및 인증
   - [Firebase 개인정보 처리방침](https://firebase.google.com/support/privacy)
 - **Chzzk API**: 채널 정보·채널 검색·다시보기 정보 조회
   - [네이버 개인정보 처리방침](https://policy.naver.com/policy/privacy.html)
+- **Cloudflare**: 웹 버전 호스팅과 치지직 API 중계
+  - [Cloudflare 개인정보 처리방침](https://www.cloudflare.com/privacypolicy/)
 
 ### 9. 아동 개인정보 보호
 
@@ -109,7 +118,7 @@
 
 ### 1. Information We Collect
 
-The **Chzzk Timetable** extension collects the following information:
+The **Chzzk Timetable** extension and web version collect the following information:
 
 #### Automatically Generated Information
 - **Anonymous User ID**: Unique identifier automatically generated through Firebase anonymous authentication
@@ -126,6 +135,13 @@ The following is kept only in your browser storage and is never sent to our serv
 
 #### External Site Upload (Optional Feature)
 Works only when you turn it on in settings. Only the address of the image you choose is saved as a timetable; the content of the pages you visit and your browsing history are not collected.
+
+#### Web Version
+The web version (https://chzzk-timetable.pages.dev) offers the same features in any web browser, including on phones. It collects and uses the same information as the extension, with these differences.
+- A separate anonymous account is created for each web browser, independent of the extension.
+- Recently viewed and pinned channels and the timetable cache are kept only in that browser's storage (localStorage).
+- Channel information, channel search and replay lookups are sent to Chzzk through a relay running on Cloudflare. The relay does not store request contents (channel IDs, search keywords).
+- After adding it to your home screen, links or image addresses shared from other apps are processed on your device; only the image address you choose to register is saved as a timetable.
 
 #### Information We Don't Collect
 - Email addresses
@@ -159,8 +175,8 @@ Collected information is used only for:
 Users have the following rights:
 
 - **Right to Delete**: Delete your uploaded timetables at any time
-- **Right to Access**: View your account ID in the extension
-- **Right to Withdraw**: Stop using the service by removing the extension
+- **Right to Access**: View your account ID under "My account" in the extension or the web version
+- **Right to Withdraw**: Stop using the service by removing the extension or clearing the web version's site data
 
 **⚠️ Account ID Safety:**
 A unique anonymous account ID is automatically generated for each device. This ID is safe to expose to others and cannot be used for account restoration or logging in from other devices. If you delete your browser data, your account will be reset and cannot be recovered.
@@ -173,19 +189,21 @@ A unique anonymous account ID is automatically generated for each device. This I
 
 ### 7. Cookies and Tracking Technologies
 
-This extension:
+Chzzk Timetable (extension and web version):
 - **Does not use cookies**
 - **Does not track users**
 - **Does not display advertisements**
 
 ### 8. Third-Party Services
 
-This extension uses the following services:
+Chzzk Timetable uses the following services:
 
 - **Google Firebase**: Data storage and authentication
   - [Firebase Privacy Policy](https://firebase.google.com/support/privacy)
 - **Chzzk API**: Channel information, channel search and replay (VOD) lookup
   - [Naver Privacy Policy](https://policy.naver.com/policy/privacy_en.html)
+- **Cloudflare**: Web version hosting and Chzzk API relay
+  - [Cloudflare Privacy Policy](https://www.cloudflare.com/privacypolicy/)
 
 ### 9. Children's Privacy
 
@@ -207,14 +225,14 @@ For questions about this privacy policy:
 
 ## 적용 범위 (Scope)
 
-이 개인정보 처리방침은 **치지직 시간표** Chrome 확장 프로그램에만 적용됩니다.
+이 개인정보 처리방침은 **치지직 시간표** Chrome 확장 프로그램과 웹 버전(https://chzzk-timetable.pages.dev)에 적용됩니다.
 
-This privacy policy applies only to the **Chzzk Timetable** Chrome extension.
+This privacy policy applies to the **Chzzk Timetable** Chrome extension and its web version (https://chzzk-timetable.pages.dev).
 
 ---
 
 ## 동의 (Consent)
 
-이 확장 프로그램을 설치하고 사용함으로써, 귀하는 이 개인정보 처리방침에 동의하는 것으로 간주됩니다.
+확장 프로그램을 설치하거나 웹 버전을 사용함으로써, 귀하는 이 개인정보 처리방침에 동의하는 것으로 간주됩니다.
 
-By installing and using this extension, you consent to this privacy policy.
+By installing the extension or using the web version, you consent to this privacy policy.

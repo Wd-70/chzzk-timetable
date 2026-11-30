@@ -208,6 +208,7 @@ async function openChannel(channelId, { keepWeek = false, vod = null } = {}) {
   }
 
   await Promise.all([loadTimetables(), loadGroupStrip(seq)]);
+  if (seq === channelLoadSeq) Platform.afterChannelOpen(channelId);
 }
 
 /**
@@ -277,6 +278,7 @@ async function showPicker() {
   document.getElementById('pickerInputError').hidden = true;
   await Promise.all([renderRecentChannels(), renderPickerGroups()]);
   applyPickerFilter();
+  Platform.afterPicker();
 }
 
 /**
