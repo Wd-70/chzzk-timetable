@@ -1,188 +1,327 @@
-/* 외부 사이트 업로드 모달. 외부 페이지 CSS와 격리하려고 모든 선택자에 #chzzk-tt-upload-root 또는 .chzzk-tt-* 접두사. */
+/* 외부 사이트 시간표 등록 창 (external-upload.js)
+   외부 페이지 CSS와 섞이지 않도록 모든 선택자를 #chzzk-tt-upload-root 아래로 가둔다.
+   색은 사이트가 정의한 CSS 변수에 휘둘리지 않게 값으로 직접 쓴다. (팝업과 같은 팔레트) */
 
 #chzzk-tt-upload-root {
   all: initial;
   position: fixed;
   inset: 0;
   z-index: 2147483647;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Pretendard", "Noto Sans KR", sans-serif;
+  display: grid;
+  place-items: center;
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ececef;
+  -webkit-font-smoothing: antialiased;
 }
 
 #chzzk-tt-upload-root *,
 #chzzk-tt-upload-root *::before,
 #chzzk-tt-upload-root *::after {
   box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* 사이트 스크롤바 스타일 대신 창에 맞는 얇은 스크롤바 */
+#chzzk-tt-upload-root * {
+  scrollbar-width: thin;
+  scrollbar-color: #3a3b41 transparent;
+}
+
+#chzzk-tt-upload-root [hidden] {
+  display: none !important;
+}
+
+#chzzk-tt-upload-root button,
+#chzzk-tt-upload-root input {
+  font: inherit;
+  color: inherit;
+}
+
+#chzzk-tt-upload-root button {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+#chzzk-tt-upload-root svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(2px);
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(3px);
+  animation: chzzk-tt-fade 0.18s ease-out;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-modal {
   position: relative;
-  width: min(640px, calc(100vw - 40px));
-  max-height: calc(100vh - 40px);
-  margin: 40px auto;
-  background: #14181a;
-  color: #e0e0e0;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: #17181b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  animation: chzzk-tt-rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+@keyframes chzzk-tt-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes chzzk-tt-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+/* ---------- 머리 ---------- */
 #chzzk-tt-upload-root .chzzk-tt-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 14px 12px 14px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 #chzzk-tt-upload-root .chzzk-tt-brand {
-  font-size: 13px;
-  font-weight: 600;
-  color: #00ffa3;
-  letter-spacing: 0.3px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border-radius: 8px;
+  background: #00ffa3;
+  color: #03140d;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-close {
-  background: transparent;
-  border: none;
-  color: #999;
-  font-size: 22px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  border-radius: 10px;
+  color: #a4a6ae;
+  transition: background 0.15s, color 0.15s;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-close:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.05);
+  background: #1f2024;
+  color: #ececef;
 }
 
+/* ---------- 본문: 왼쪽 미리보기 / 오른쪽 입력 ---------- */
 #chzzk-tt-upload-root .chzzk-tt-body {
   display: grid;
-  grid-template-columns: 220px 1fr;
-  gap: 18px;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 20px;
   padding: 18px;
   overflow-y: auto;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-preview {
-  background: #0f1113;
-  border: 1px solid #2a2a2a;
-  border-radius: 8px;
-  overflow: hidden;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 160px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
-#chzzk-tt-upload-root .chzzk-tt-preview img {
-  max-width: 100%;
-  max-height: 360px;
+/* 이미지 비율 그대로, 빈 공간은 은은한 사선 무늬 */
+#chzzk-tt-upload-root .chzzk-tt-preview-frame {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  max-height: 420px;
+  padding: 8px;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 8px, transparent 8px 16px),
+    #111214;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-preview-frame img {
   display: block;
+  max-width: 100%;
+  max-height: 400px;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+#chzzk-tt-upload-root .chzzk-tt-source {
+  font: 11px/1.4 ui-monospace, Consolas, monospace;
+  color: #6f717a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-form {
   display: flex;
   flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-field {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  min-width: 0; /* grid 자식이 콘텐츠 크기로 부풀지 않도록 */
+  min-width: 0;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-label {
   font-size: 12px;
-  font-weight: 600;
-  color: #ccc;
-  margin-top: 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 700;
+  color: #a4a6ae;
 }
 
-#chzzk-tt-upload-root input[type="text"] {
-  background: #0f1113;
-  border: 1px solid #333;
-  border-radius: 6px;
-  padding: 8px 10px;
-  color: #e0e0e0;
-  font-size: 13px;
-  font-family: inherit;
-  width: 100%;
-}
-
-#chzzk-tt-upload-root input[type="text"]:focus {
-  outline: none;
-  border-color: #00ffa3;
-}
-
-/* ----- 채널 선택 배지 ----- */
-#chzzk-tt-upload-root .chzzk-tt-channel-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 4px;
+/* ✓ 표시의 뜻 */
+#chzzk-tt-upload-root .chzzk-tt-legend {
+  display: inline-flex;
   align-items: center;
-  max-height: 184px; /* 약 3줄 + 약간의 여유. 그 이상이면 세로 스크롤 */
+  gap: 5px;
+  font-size: 11px;
+  color: #6f717a;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-legend-dot {
+  display: inline-grid;
+  width: 14px;
+  height: 14px;
+  padding: 2.5px;
+  border-radius: 50%;
+  background: #00ffa3;
+  color: #03140d;
+}
+
+/* ---------- 채널 배지 (이름 포함) ---------- */
+#chzzk-tt-upload-root .chzzk-tt-channel-badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 4px;
+  max-height: 196px; /* 약 2줄 반 — 더 많으면 세로 스크롤 */
   overflow-y: auto;
+  padding: 2px;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-badge {
-  position: relative;
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 3px solid transparent;
-  background: #2a2a2a;
-  padding: 0;
-  cursor: pointer;
-  overflow: visible;
-  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 2px 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  transition: background 0.15s, border-color 0.15s;
 }
 
-/* 해당 주차에 시간표가 있는 채널 표시 (우하단 체크) */
-#chzzk-tt-upload-root .chzzk-tt-badge-check {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 17px;
-  height: 17px;
+#chzzk-tt-upload-root .chzzk-tt-badge:hover {
+  background: #1f2024;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge.active {
+  background: rgba(0, 255, 163, 0.1);
+  border-color: rgba(0, 255, 163, 0.5);
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-avatar {
+  position: relative;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  background: #00ffa3;
-  color: #0d1117;
-  font-size: 10px;
-  font-weight: 900;
-  line-height: 1;
+  background: #292a2f;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-avatar img:not([src]) {
+  visibility: hidden;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge.active .chzzk-tt-badge-avatar {
+  box-shadow: 0 0 0 2px #17181b, 0 0 0 4px #00ffa3;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-name {
+  max-width: 100%;
+  font-size: 11px;
+  color: #a4a6ae;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge.active .chzzk-tt-badge-name {
+  color: #ececef;
+  font-weight: 700;
+}
+
+/* 검색으로 새로 고른 채널 */
+#chzzk-tt-upload-root .chzzk-tt-badge.is-new .chzzk-tt-badge-name::before {
+  content: "+ ";
+  color: #00ffa3;
+}
+
+/* 선택한 주에 이미 시간표가 있는 채널 (우하단 체크) */
+#chzzk-tt-upload-root .chzzk-tt-badge-check,
+#chzzk-tt-upload-root .chzzk-tt-badge-spin {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #17181b;
   display: none;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #14181a;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-check {
+  padding: 2.5px;
+  background: #00ffa3;
+  color: #03140d;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-badge.has-timetable .chzzk-tt-badge-check {
-  display: flex;
+  display: block;
 }
 
-/* 시간표 유무 조회 중 표시되는 스피너 (체크와 같은 위치) */
 #chzzk-tt-upload-root .chzzk-tt-badge-spin {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: #14181a;
-  border: 2px solid #14181a;
-  display: none;
+  background: #17181b;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-badge-spin::after {
@@ -192,234 +331,335 @@
   border-radius: 50%;
   border: 2px solid rgba(0, 255, 163, 0.25);
   border-top-color: #00ffa3;
-  animation: chzzk-tt-badge-spin 0.6s linear infinite;
+  animation: chzzk-tt-spin 0.6s linear infinite;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-badge.checking .chzzk-tt-badge-spin {
   display: block;
 }
 
-@keyframes chzzk-tt-badge-spin {
+@keyframes chzzk-tt-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-#chzzk-tt-upload-root .chzzk-tt-badge img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  border-radius: 50%;
-}
-
-#chzzk-tt-upload-root .chzzk-tt-badge:hover {
-  border-color: rgba(0, 255, 163, 0.5);
-  transform: scale(1.05);
-}
-
-#chzzk-tt-upload-root .chzzk-tt-badge.active {
-  border-color: #00ffa3;
-  box-shadow: 0 0 12px rgba(0, 255, 163, 0.45);
-}
-
 #chzzk-tt-upload-root .chzzk-tt-badges-empty {
-  color: #777;
+  grid-column: 1 / -1;
+  padding: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.13);
+  border-radius: 10px;
+  color: #6f717a;
   font-size: 12px;
-  padding: 12px;
   text-align: center;
-  width: 100%;
 }
 
-#chzzk-tt-upload-root .chzzk-tt-selected {
-  display: none;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #00ffa3;
-  padding: 2px 2px 0;
+/* ---------- 검색 입력 ---------- */
+#chzzk-tt-upload-root .chzzk-tt-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #1f2024;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: border-color 0.15s;
 }
 
-/* ----- 주차 좌우 네비 ----- */
+#chzzk-tt-upload-root .chzzk-tt-search:focus-within {
+  border-color: #00ffa3;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-search-ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: #6f717a;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  border: none;
+  outline: none;
+  font-size: 13px;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-input::placeholder {
+  color: #6f717a;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-msg {
+  font-size: 12px;
+  color: #a4a6ae;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-channel-msg.error {
+  color: #ff6464;
+}
+
+/* ---------- 주차 ---------- */
 #chzzk-tt-upload-root .chzzk-tt-week-nav {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: #0f1113;
-  border: 1px solid #333;
-  border-radius: 6px;
-  padding: 6px 8px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #1f2024;
+  border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 #chzzk-tt-upload-root .chzzk-tt-week-prev,
 #chzzk-tt-upload-root .chzzk-tt-week-next {
-  background: #1a1f22;
-  border: 1px solid #2a2a2a;
-  color: #e0e0e0;
-  border-radius: 4px;
   width: 32px;
-  height: 30px;
-  cursor: pointer;
-  font-size: 13px;
-  font-family: inherit;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  height: 32px;
+  padding: 8px;
+  border-radius: 9px;
+  color: #a4a6ae;
+  transition: background 0.15s, color 0.15s;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-week-prev:hover:not(:disabled),
 #chzzk-tt-upload-root .chzzk-tt-week-next:hover:not(:disabled) {
-  background: #242a2e;
-  border-color: #444;
+  background: #292a2f;
+  color: #ececef;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-week-prev:disabled,
 #chzzk-tt-upload-root .chzzk-tt-week-next:disabled {
-  color: #555;
-  cursor: not-allowed;
-  background: #14181a;
+  opacity: 0.3;
+  cursor: default;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-week-label {
   flex: 1;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  text-align: center;
-  font-size: 13px;
-  color: #e0e0e0;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-week-name {
-  font-weight: 600;
+  font-weight: 700;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-week-label.is-current .chzzk-tt-week-name {
   color: #00ffa3;
-  font-size: 12.5px;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-week-range {
   font-size: 12px;
-  color: #aaa;
+  color: #a4a6ae;
+  font-variant-numeric: tabular-nums;
 }
 
-#chzzk-tt-upload-root .chzzk-tt-or {
-  margin: 6px 0 0;
-  font-size: 11px;
-  color: #777;
-  text-align: center;
-  letter-spacing: 0.5px;
-}
-
-#chzzk-tt-upload-root .chzzk-tt-channel-input-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-#chzzk-tt-upload-root .chzzk-tt-channel-input-row .chzzk-tt-channel-input {
-  flex: 1;
-  min-width: 0;
-}
-
-#chzzk-tt-upload-root .chzzk-tt-channel-input-row.confirmed .chzzk-tt-channel-input {
-  border-color: #00ffa3;
-}
-
-#chzzk-tt-upload-root .chzzk-tt-channel-confirm {
-  flex-shrink: 0;
-  background: rgba(0, 255, 163, 0.12);
-  color: #00ffa3;
-  border: 1px solid rgba(0, 255, 163, 0.5);
-  border-radius: 6px;
-  padding: 8px 14px;
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-#chzzk-tt-upload-root .chzzk-tt-channel-confirm:hover {
-  background: rgba(0, 255, 163, 0.2);
-}
-
-#chzzk-tt-upload-root .chzzk-tt-channel-preview {
-  min-height: 24px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #aaa;
-}
-
-#chzzk-tt-upload-root .chzzk-tt-channel-preview.ok {
-  color: #e0e0e0;
-}
-
-#chzzk-tt-upload-root .chzzk-tt-channel-preview.error {
-  color: #ff6b6b;
-}
-
-#chzzk-tt-upload-root .chzzk-tt-channel-preview img {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  object-fit: cover;
-  background: #2a2a2a;
-}
-
+/* ---------- 등록 ---------- */
 #chzzk-tt-upload-root .chzzk-tt-error {
-  min-height: 18px;
-  color: #ff6b6b;
+  min-height: 0;
   font-size: 12px;
-  margin-top: 4px;
+  color: #ff6464;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-error:empty {
+  display: none;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-submit {
-  margin-top: 6px;
+  height: 44px;
+  margin-top: auto;
+  padding: 0 16px;
+  border-radius: 12px;
   background: #00ffa3;
-  color: #000;
-  font-weight: 700;
-  border: none;
-  border-radius: 6px;
-  padding: 10px 16px;
-  cursor: pointer;
+  color: #03140d;
   font-size: 14px;
-  font-family: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.15s;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-submit:hover:not(:disabled) {
-  background: #00e092;
+  background: #3dffb8;
 }
 
 #chzzk-tt-upload-root .chzzk-tt-submit:disabled {
-  background: #333;
-  color: #777;
-  cursor: not-allowed;
+  background: #292a2f;
+  color: #6f717a;
+  cursor: default;
 }
 
-@media (max-width: 600px) {
+/* ---------- 채널 검색 결과 (channel-search.js) — 이 창 안으로 가둔 사본 ---------- */
+#chzzk-tt-upload-root .cs-panel {
+  margin-top: -2px;
+  border-radius: 10px;
+  background: #1f2024;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+#chzzk-tt-upload-root .cs-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+#chzzk-tt-upload-root .cs-list:empty {
+  display: none;
+}
+
+#chzzk-tt-upload-root .cs-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#chzzk-tt-upload-root .cs-item.active {
+  background: #292a2f;
+}
+
+#chzzk-tt-upload-root .cs-item.disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+#chzzk-tt-upload-root .cs-avatar {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #292a2f;
+}
+
+#chzzk-tt-upload-root .cs-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+#chzzk-tt-upload-root .cs-avatar img:not([src]) {
+  visibility: hidden;
+}
+
+#chzzk-tt-upload-root .cs-avatar.is-live::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff3b48;
+  border: 2px solid #1f2024;
+}
+
+#chzzk-tt-upload-root .cs-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+#chzzk-tt-upload-root .cs-name-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+#chzzk-tt-upload-root .cs-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#chzzk-tt-upload-root .cs-mark {
+  flex: none;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+
+#chzzk-tt-upload-root .cs-meta,
+#chzzk-tt-upload-root .cs-reason {
+  font-size: 11px;
+  color: #6f717a;
+}
+
+#chzzk-tt-upload-root .cs-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+#chzzk-tt-upload-root .cs-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #292a2f;
+  color: #a4a6ae;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+#chzzk-tt-upload-root .cs-tag-week {
+  background: rgba(0, 255, 163, 0.12);
+  color: #00ffa3;
+}
+
+#chzzk-tt-upload-root .cs-status {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #a4a6ae;
+}
+
+#chzzk-tt-upload-root .cs-status.error {
+  color: #ff6464;
+}
+
+/* ---------- 좁은 화면 ---------- */
+@media (max-width: 640px) {
   #chzzk-tt-upload-root .chzzk-tt-body {
     grid-template-columns: 1fr;
   }
-  #chzzk-tt-upload-root .chzzk-tt-preview {
-    min-height: 120px;
+
+  #chzzk-tt-upload-root .chzzk-tt-preview-frame {
+    max-height: 200px;
+  }
+
+  #chzzk-tt-upload-root .chzzk-tt-preview-frame img {
+    max-height: 184px;
   }
 }
 
-/* 토스트 */
+/* ---------- 토스트 ---------- */
 #chzzk-tt-toast {
   all: initial;
   position: fixed;
   bottom: 30px;
   left: 50%;
   transform: translateX(-50%) translateY(20px);
-  background: #14181a;
-  color: #fff;
-  padding: 12px 22px;
-  border-radius: 8px;
-  border: 1px solid #00ffa3;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Pretendard", "Noto Sans KR", sans-serif;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: #292a2f;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  color: #ececef;
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   font-size: 14px;
   font-weight: 600;
   z-index: 2147483647;

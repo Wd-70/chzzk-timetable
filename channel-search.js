@@ -176,12 +176,15 @@ function csEl(tag, className, text) {
  * @param {string} [opts.title] 결과 목록 머리말
  * @param {number} [opts.size]
  * @param {(state: {query: string, count: number}) => void} [opts.onStateChange]
+ * @param {(keyword: string, opts: {size: number}) => Promise<SearchedChannel[]>} [opts.search] 검색 함수 (기본: 직접 조회)
  * @param {(channels: SearchedChannel[]) => Promise<Map<string, Array<{text: string, kind?: string, title?: string}>>>} [opts.annotate]
  *   검색 목적에 맞는 정보를 결과에 덧붙인다 (예: 이번 주 시간표 있음, 소속 그룹).
  *   결과를 먼저 보여 주고, 정보가 오면 다시 그린다.
  */
 function attachChannelSearch(input, opts) {
   const { onPick, disabledReason = () => null, title = '', size = 6, onStateChange, annotate = null } = opts;
+  // 콘텐츠 스크립트처럼 치지직 API를 직접 부를 수 없는 곳은 검색 함수를 넘겨받는다 (백그라운드 경유)
+  const search = opts.search || searchChzzkChannels;
   const anchor = opts.anchor || input;
 
   const panel = csEl('div', 'cs-panel');
@@ -313,7 +316,7 @@ function attachChannelSearch(input, opts) {
     panel.hidden = false;
     if (!results.length) setStatus('검색 중…');
     try {
-      const found = await searchChzzkChannels(query, { size });
+      const found = await search(query, { size });
       if (mySeq !== seq) return;
       results = found;
       annotations = new Map();

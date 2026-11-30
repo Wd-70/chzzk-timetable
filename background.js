@@ -16,11 +16,14 @@
 // - { action: 'unregisterExternalUpload' } → { ok: bool, error? }
 // - { action: 'fetchImageDataUrl', url } → { dataUrl | null, error? }
 // - { action: 'fetchChannelBasic', channelId } → { id, name, imageUrl | null }
+// - { action: 'searchChannels', keyword, size } → { channels: SearchedChannel[] }
 
 importScripts(
   "firebase-sdk/firebase-app-compat.js",
   "firebase-sdk/firebase-auth-compat.js",
-  "firebase-sdk/firebase-firestore-compat.js"
+  "firebase-sdk/firebase-firestore-compat.js",
+  // 외부 사이트 등록 창의 채널 이름 검색을 중계한다 (페이지에서는 치지직 API가 CORS로 막힘)
+  "channel-search.js"
 );
 
 // Firebase 초기화 (service worker 전용 — enablePersistence 사용 안 함)
@@ -481,7 +484,7 @@ async function registerExternalUploadScript() {
         id: EXTERNAL_SCRIPT_ID,
         matches: ["<all_urls>"],
         excludeMatches: ["https://chzzk.naver.com/*"],
-        js: ["channel-directory.js", "external-upload.js"],
+        js: ["channel-directory.js", "channel-search.js", "external-upload.js"],
         css: ["external-upload.css"],
         runAt: "document_idle",
         allFrames: true,
@@ -642,6 +645,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "fetchImageDataUrl") {
     fetchImageAsDataUrlUseCase(message.url).then(sendResponse);
+    return true;
+  }
+
+  if (message.action === "searchChannels") {
+    searchChzzkChannels(message.keyword, { size: message.size || 6 })
+      .then((channels) => sendResponse({ channels }))
+      .catch((error) => sendResponse({ channels: [], error: error.message }));
     return true;
   }
 
