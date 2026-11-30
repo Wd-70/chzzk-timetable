@@ -23,6 +23,7 @@ const PINNED_KEY = 'pinnedChannels';
 const RECENT_MAX = 12;
 const GROUPS_PREVIEW = 6; // 선택 화면에서 처음 보여줄 그룹 수
 let groupsExpanded = false;
+let pickerSearch = null; // 채널 선택 화면의 치지직 채널 검색
 
 // ============================================================
 // 초기화
@@ -91,6 +92,14 @@ function bindStaticListeners() {
   document.getElementById('backToPickerBtn').addEventListener('click', showPicker);
   document.getElementById('pickerSearch').addEventListener('submit', onPickerSearch);
   document.getElementById('pickerInput').addEventListener('input', applyPickerFilter);
+  pickerSearch = attachChannelSearch(document.getElementById('pickerInput'), {
+    anchor: document.getElementById('pickerSearch'),
+    title: '치지직 채널',
+    onPick: (c) => {
+      applyPickerFilter();
+      openChannel(c.id);
+    },
+  });
   document.getElementById('groupsMoreBtn').addEventListener('click', () => {
     groupsExpanded = true;
     applyPickerFilter();
@@ -216,8 +225,7 @@ async function showPicker() {
  */
 function applyPickerFilter() {
   const raw = document.getElementById('pickerInput').value.trim();
-  const looksLikeId = raw.includes('chzzk.naver.com') || /^[a-zA-Z0-9]{16,}$/.test(raw);
-  const q = looksLikeId ? '' : raw.toLowerCase();
+  const q = looksLikeChannelRef(raw) ? '' : raw.toLowerCase();
   document.getElementById('pickerInputError').hidden = true;
 
   const tiles = [...document.querySelectorAll('#recentGrid .channel-tile')];
@@ -240,10 +248,6 @@ function applyPickerFilter() {
   more.hidden = matched.length <= limit;
   more.textContent = `그룹 ${matched.length}개 모두 보기`;
   document.getElementById('pickerGroupsSection').hidden = matched.length === 0;
-
-  const empty = document.getElementById('pickerFilterEmpty');
-  empty.hidden = !(q && recentShown === 0 && matched.length === 0);
-  empty.textContent = `'${raw}'와 맞는 채널이나 그룹이 없어요. 채널 URL이나 ID를 넣으면 바로 열 수 있어요.`;
 }
 
 async function onPickerSearch(e) {
@@ -253,9 +257,15 @@ async function onPickerSearch(e) {
   const submit = e.target.querySelector('button[type=submit]');
   errorEl.hidden = true;
 
+  // 채널 이름이면 검색 결과에서 고른다 (결과가 아직 없으면 Enter와 같은 흐름)
+  if (pickerSearch?.isSearching()) {
+    if (!pickerSearch.pickBest()) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    return;
+  }
+
   const id = parseChannelInput(input.value);
   if (!id) {
-    errorEl.textContent = '치지직 채널 URL 또는 채널 ID를 넣어 주세요.';
+    errorEl.textContent = '채널 이름을 검색하거나 치지직 URL·채널 ID를 넣어 주세요.';
     errorEl.hidden = false;
     return;
   }

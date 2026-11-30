@@ -68,41 +68,7 @@ function showToast(message, { error = false, duration = 2600 } = {}) {
   }, duration);
 }
 
-// ============================================================
-// 채널 입력 해석
-// ============================================================
-
-/** 치지직 URL 또는 채널 ID 문자열 → 채널 ID (형식만 검사) */
-function parseChannelInput(raw) {
-  const value = (raw || '').trim();
-  if (!value) return null;
-  if (value.includes('chzzk.naver.com')) return extractChannelId(value);
-  return /^[a-zA-Z0-9]{8,}$/.test(value) ? value : null;
-}
-
-/**
- * 채널이 실제로 존재하는지 API로 확인한다.
- * 잘못된 ID는 content.channelId가 null로 내려온다.
- * @returns {Promise<{id, name, imageUrl} | null>}
- */
-async function resolveChannel(channelId) {
-  try {
-    const res = await fetch(`https://api.chzzk.naver.com/service/v1/channels/${channelId}`);
-    if (!res.ok) return null;
-    const data = await res.json();
-    const c = data.content || {};
-    const resolvedId = c.channelId || c.channel?.channelId;
-    if (!resolvedId) return null;
-    return {
-      id: channelId,
-      name: c.channelName || c.channel?.channelName || channelId,
-      imageUrl: c.channelImageUrl || c.channel?.channelImageUrl || null,
-    };
-  } catch (error) {
-    console.warn('채널 확인 실패:', channelId, error);
-    return null;
-  }
-}
+// 채널 입력 해석(parseChannelInput / resolveChannel)과 검색은 channel-search.js
 
 // ============================================================
 // 바텀 시트
@@ -250,7 +216,7 @@ const GROUP_REPORT_TYPES = {
 };
 
 /**
- * 채널 칩 입력기 — URL/ID를 넣으면 존재 확인 후 칩으로 추가한다.
+ * 채널 칩 입력기 — 채널 이름으로 검색해 고르거나, URL/ID를 넣어 칩으로 추가한다.
  * @param {object} opts
  * @param {Array<{id,name,imageUrl}>} opts.initial 처음부터 들어 있는 채널
  * @param {Set<string>} opts.exclude 추가할 수 없는 채널 (이미 그룹 멤버 등)
@@ -259,9 +225,12 @@ const GROUP_REPORT_TYPES = {
 function channelChipInput({ initial = [], exclude = new Set(), onChange, chipClass = '' }) {
   const items = new Map(initial.map((c) => [c.id, c]));
   const list = h('div', { class: 'chip-list' });
-  const input = h('input', { class: 'input', type: 'text', placeholder: '치지직 URL 또는 채널 ID' });
+  const input = h('input', { class: 'input', type: 'text', placeholder: '채널 이름 검색 또는 URL·ID' });
   const addBtn = h('button', { class: 'btn btn-ghost btn-sm', type: 'button' }, '추가');
   const error = h('p', { class: 'field-error', hidden: true });
+  const row = h('div', { class: 'input-row' }, input, addBtn);
+  const el = h('div', { class: 'chip-input' }, list, row, error);
+  let search = null;
 
   const render = () => {
     list.replaceChildren(
@@ -288,18 +257,22 @@ function channelChipInput({ initial = [], exclude = new Set(), onChange, chipCla
       )
     );
     list.hidden = items.size === 0;
+    if (search) search.refresh(); // '추가됨' 표시 갱신
     if (onChange) onChange([...items.keys()]);
   };
 
-  const add = async () => {
+  const blockedReason = (id) => (exclude.has(id) ? '이미 멤버' : items.has(id) ? '추가됨' : null);
+
+  // URL / 채널 ID 직접 입력
+  const addById = async () => {
     error.hidden = true;
     const id = parseChannelInput(input.value);
     if (!id) {
-      error.textContent = '치지직 채널 URL 또는 채널 ID를 넣어 주세요.';
+      error.textContent = '채널 이름을 검색하거나 치지직 URL·채널 ID를 넣어 주세요.';
       error.hidden = false;
       return;
     }
-    if (items.has(id) || exclude.has(id)) {
+    if (blockedReason(id)) {
       error.textContent = exclude.has(id) ? '이미 이 그룹의 멤버예요.' : '이미 넣은 채널이에요.';
       error.hidden = false;
       return;
@@ -316,19 +289,36 @@ function channelChipInput({ initial = [], exclude = new Set(), onChange, chipCla
     input.focus();
   };
 
-  addBtn.addEventListener('click', add);
+  // 채널 이름 검색 (결과 목록은 입력 줄 아래에 붙는다)
+  search = attachChannelSearch(input, {
+    anchor: row,
+    disabledReason: (c) => blockedReason(c.id),
+    onPick: (c) => {
+      error.hidden = true;
+      items.set(c.id, { id: c.id, name: c.name, imageUrl: c.imageUrl });
+      render();
+      input.focus();
+    },
+  });
+
+  addBtn.addEventListener('click', () => {
+    if (search.isSearching()) {
+      if (!search.pickBest()) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    } else {
+      addById();
+    }
+  });
+  input.addEventListener('input', () => (error.hidden = true));
   input.addEventListener('keydown', (e) => {
+    // 검색어일 때의 Enter는 검색 쪽(캡처 단계)이 먼저 처리한다
     if (e.key === 'Enter') {
       e.preventDefault();
-      add();
+      addById();
     }
   });
 
   render();
-  return {
-    el: h('div', { class: 'chip-input' }, list, h('div', { class: 'input-row' }, input, addBtn), error),
-    ids: () => [...items.keys()],
-  };
+  return { el, ids: () => [...items.keys()] };
 }
 
 /** 채널 ID 목록 → 이름/이미지 (getChannelBasicInfo는 팝업 세션 동안 캐시됨) */
