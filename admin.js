@@ -67,6 +67,8 @@ async function loadDashboard() {
   } catch (error) {
     console.error('대시보드 로드 오류:', error);
   }
+  // 그룹 제보 탭 배지 (admin-group-reports.js)
+  refreshGroupReportBadge();
 }
 
 // 탭 컨텐츠 로드
@@ -99,6 +101,9 @@ async function loadTabContent(tab) {
       break;
     case 'groups':
       await loadGroups();
+      break;
+    case 'groupReports':
+      await loadGroupReports();
       break;
   }
 }

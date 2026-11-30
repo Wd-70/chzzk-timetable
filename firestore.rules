@@ -34,6 +34,18 @@ service cloud.firestore {
       allow read, update: if isAdmin();
     }
 
+    // 그룹 제보 — 누구나 본인 이름으로 '대기' 상태만 만들 수 있다.
+    // 본인 제보는 중복 접수 확인을 위해 읽을 수 있고, 처리는 관리자만 한다.
+    match /groupReports/{reportId} {
+      allow create: if request.auth != null &&
+                       request.resource.data.uid == request.auth.uid &&
+                       request.resource.data.st == 'p' &&
+                       request.resource.data.t in ['new', 'add', 'remove', 'rename', 'gone'];
+      allow read: if isAdmin() ||
+                     (request.auth != null && resource.data.uid == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
     match /streamerGroups/{groupId} {
       // 모든 인증된 사용자는 읽기 가능
       allow read: if request.auth != null;

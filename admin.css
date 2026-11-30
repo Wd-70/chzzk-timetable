@@ -878,3 +878,152 @@ textarea.input-field {
 .group-item .item-actions {
   flex-shrink: 0;
 }
+
+/* ============================================================
+   그룹 제보 탭
+   ============================================================ */
+.tab-badge {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: #ff9800;
+  color: #000;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.tab-desc {
+  color: #999;
+  font-size: 14px;
+  margin: -8px 0 16px;
+}
+
+.gr-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gr-type {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: bold;
+  background: #333;
+  color: #e0e0e0;
+}
+
+.gr-type-new { background: #0d3b2a; color: #03c75a; }
+.gr-type-add { background: #0d3b2a; color: #03c75a; }
+.gr-type-remove { background: #3a1a1a; color: #ff6b6b; }
+.gr-type-rename { background: #10303a; color: #00bcd4; }
+.gr-type-gone { background: #3a2a10; color: #ff9800; }
+
+.gr-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gr-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.gr-row-label {
+  flex: none;
+  width: 72px;
+  padding-top: 6px;
+  color: #999;
+  font-size: 13px;
+}
+
+.gr-row-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  padding-top: 4px;
+}
+
+.gr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 999px;
+  background: #1a1a1a;
+  border: 1px solid #3a3a3a;
+  color: #e0e0e0;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.gr-chip:hover {
+  border-color: #666;
+}
+
+.gr-chip-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #333;
+  object-fit: cover;
+}
+
+.gr-chip-new {
+  border-color: #03c75a;
+}
+
+.gr-chip-removed {
+  border-color: #f44336;
+  background: #2a1515;
+}
+
+.gr-chip-removed .gr-chip-name {
+  text-decoration: line-through;
+  color: #ff8a80;
+}
+
+.gr-chip-dim {
+  opacity: 0.45;
+}
+
+.gr-name-input {
+  max-width: 320px;
+  padding: 6px 10px;
+}
+
+.gr-danger {
+  color: #ff9800;
+  font-weight: bold;
+}
+
+.gr-warnings {
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  border-radius: 4px;
+  background: #2a2210;
+  border-left: 3px solid #ff9800;
+  color: #ffcc80;
+  font-size: 13px;
+}
+
+.gr-hint {
+  font-size: 12px;
+  color: #999;
+}
+
+/* 그룹 제보는 체크박스가 없어 여백을 두지 않는다 */
+.data-item.gr-item .item-header {
+  padding-left: 0;
+}

@@ -214,6 +214,26 @@ function extractLiveChannelId() {
   return m ? m[1] : null;
 }
 
+/**
+ * 팝업의 '최근 본 채널'에 기록한다 (popup.js의 recentChannels와 같은 형식).
+ * 이름/이미지는 여기서 알 수 없으니 비워 두고, 팝업이 열릴 때 채운다.
+ */
+async function recordRecentChannel(channelId) {
+  if (!channelId) return;
+  try {
+    const { recentChannels } = await chrome.storage.local.get('recentChannels');
+    const list = Array.isArray(recentChannels) ? recentChannels : [];
+    const prev = list.find((c) => c.id === channelId);
+    const next = [
+      { id: channelId, name: prev?.name || null, img: prev?.img || null, at: Date.now() },
+      ...list.filter((c) => c.id !== channelId),
+    ].slice(0, 24);
+    await chrome.storage.local.set({ recentChannels: next });
+  } catch (error) {
+    // 확장 재로드 직후 등 컨텍스트가 무효하면 조용히 무시
+  }
+}
+
 function removeInjectButton() {
   const el = document.getElementById(INJECT_BTN_ID);
   if (el) el.remove();
@@ -353,6 +373,7 @@ function injectButton(timetable, retriesLeft = 10) {
     e.preventDefault();
     e.stopPropagation();
     hideTip();
+    recordRecentChannel(extractLiveChannelId());
     openTimetable(timetable.imageUrl, timetable.id);
   });
 

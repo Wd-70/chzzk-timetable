@@ -310,6 +310,65 @@ async function reportTimetable(timetableId, reason) {
   return docRef.id;
 }
 
+// ==================== 그룹 제보 ====================
+
+const GROUP_REPORT_TYPE_SET = new Set(['new', 'add', 'remove', 'rename', 'gone']);
+
+/**
+ * 그룹 제보 접수
+ * 압축 키: t(유형) gid(그룹 ID) gnm(제보 시점 그룹 이름) ch(채널 목록) nm(새 이름)
+ *          note(메모) uid at st('p' 대기 / 'a' 반영 / 'r' 거절)
+ *
+ * 유형별 의미:
+ *  - new    : ch = 새 그룹 멤버 (2명 이상), nm = 그룹 이름(선택)
+ *  - add    : ch = 추가할 멤버
+ *  - remove : ch = 빠져야 할 멤버
+ *  - rename : nm = 바른 그룹 이름
+ *  - gone   : 해체/활동 종료된 그룹 (ch 없음)
+ *
+ * @returns {Promise<string>} 제보 ID
+ */
+async function submitGroupReport({ type, groupId = null, groupName = '', channelIds = [], name = '', note = '' }) {
+  await ensureAuthenticated();
+  const uid = auth.currentUser.uid;
+
+  if (!GROUP_REPORT_TYPE_SET.has(type)) throw new Error('알 수 없는 제보 유형: ' + type);
+  if (type !== 'new' && !groupId) throw new Error('대상 그룹이 없습니다.');
+
+  const ch = Array.from(new Set(channelIds)).sort();
+
+  // 같은 내용으로 대기 중인 내 제보가 있으면 중복 접수하지 않는다
+  const mine = await db.collection('groupReports')
+    .where('uid', '==', uid)
+    .where('st', '==', 'p')
+    .get();
+  const sameKey = (d) =>
+    d.t === type &&
+    (d.gid || null) === (groupId || null) &&
+    (type === 'new' ? (d.ch || []).join(',') === ch.join(',') : true);
+  if (mine.docs.some((doc) => sameKey(doc.data()))) {
+    const error = new Error('duplicate-group-report');
+    error.userMessage = '같은 내용의 제보가 이미 접수돼 있어요. 확인될 때까지 기다려 주세요.';
+    throw error;
+  }
+
+  const data = {
+    t: type,
+    gid: groupId || null,
+    gnm: groupName || '',
+    ch,
+    nm: (name || '').slice(0, 40),
+    note: (note || '').slice(0, 300),
+    uid,
+    at: Date.now(),
+    st: 'p'
+  };
+
+  const docRef = await db.collection('groupReports').add(data);
+  console.log('👥 그룹 제보 접수:', docRef.id, data);
+  return docRef.id;
+}
+
 /**
  * 현재 로그인된 사용자 UID 가져오기
  * @returns {string|null}
@@ -750,6 +809,136 @@ async function deleteStreamerGroup(groupId) {
     console.error('❌ 그룹 삭제 실패:', error);
     return false;
   }
+}
+
+// ============================================================
+// 그룹 제보 처리 (관리자)
+// ============================================================
+
+/**
+ * 그룹 제보 목록 (관리자)
+ * st 단일 등식 + 클라이언트 정렬 — 복합 인덱스 없이 동작하도록.
+ * @param {'p'|'a'|'r'} status
+ */
+async function getGroupReportsAdmin(status) {
+  await ensureAuthenticated();
+  const snapshot = await db.collection('groupReports')
+    .where('st', '==', status)
+    .limit(200)
+    .get();
+  return snapshot.docs
+    .map((doc) => ({ id: doc.id, ...doc.data() }))
+    .sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+
+/** 대기 중 그룹 제보 수 (관리자 탭 배지용) */
+async function countPendingGroupReports() {
+  await ensureAuthenticated();
+  const snapshot = await db.collection('groupReports').where('st', '==', 'p').get();
+  return snapshot.size;
+}
+
+/**
+ * 그룹 제보를 streamerGroups에 반영하고 제보를 '반영됨'으로 표시한다. (관리자)
+ * 그룹 변경과 제보 상태 변경을 한 트랜잭션으로 묶는다.
+ *
+ * @param {string} reportId
+ * @param {object} opts
+ * @param {string} [opts.name] 새 그룹 / 이름 수정 시 관리자가 확정한 이름
+ * @returns {Promise<{action: string, groupId: string|null}>}
+ */
+async function applyGroupReportAdmin(reportId, { name } = {}) {
+  await ensureAuthenticated();
+  const reportRef = db.collection('groupReports').doc(reportId);
+  const groups = db.collection('streamerGroups');
+  const now = firebase.firestore.FieldValue.serverTimestamp();
+
+  return db.runTransaction(async (tx) => {
+    const reportSnap = await tx.get(reportRef);
+    if (!reportSnap.exists) throw new Error('제보를 찾을 수 없습니다.');
+    const r = reportSnap.data();
+    if (r.st !== 'p') throw new Error('이미 처리된 제보입니다.');
+
+    let result;
+
+    if (r.t === 'new') {
+      const finalName = (name || r.nm || '').trim();
+      if (!finalName) throw new Error('그룹 이름을 정해 주세요.');
+      if (!r.ch || r.ch.length < 2) throw new Error('멤버가 2명 이상이어야 합니다.');
+      const groupRef = groups.doc();
+      tx.set(groupRef, { name: finalName, channelIds: r.ch, createdAt: now });
+      result = { action: 'created', groupId: groupRef.id };
+    } else {
+      const groupRef = groups.doc(r.gid);
+      const groupSnap = await tx.get(groupRef);
+      if (!groupSnap.exists) throw new Error('대상 그룹이 이미 없습니다. 거절로 처리해 주세요.');
+      const g = groupSnap.data();
+      const members = g.channelIds || [];
+
+      if (r.t === 'gone') {
+        tx.delete(groupRef);
+        result = { action: 'deleted', groupId: r.gid };
+      } else if (r.t === 'rename') {
+        const finalName = (name || r.nm || '').trim();
+        if (!finalName) throw new Error('새 그룹 이름이 비어 있습니다.');
+        tx.update(groupRef, { name: finalName, updatedAt: now });
+        result = { action: 'renamed', groupId: r.gid };
+      } else if (r.t === 'add') {
+        const next = Array.from(new Set([...members, ...(r.ch || [])]));
+        tx.update(groupRef, { channelIds: next, updatedAt: now });
+        result = { action: 'updated', groupId: r.gid };
+      } else if (r.t === 'remove') {
+        const drop = new Set(r.ch || []);
+        const next = members.filter((id) => !drop.has(id));
+        if (next.length === 0) {
+          // 모두 빠지면 그룹 자체를 정리한다
+          tx.delete(groupRef);
+          result = { action: 'deleted', groupId: r.gid };
+        } else {
+          tx.update(groupRef, { channelIds: next, updatedAt: now });
+          result = { action: 'updated', groupId: r.gid };
+        }
+      } else {
+        throw new Error('알 수 없는 제보 유형: ' + r.t);
+      }
+    }
+
+    tx.update(reportRef, { st: 'a', ht: Date.now() });
+    return result;
+  });
+}
+
+/** 그룹 제보 거절 (관리자) */
+async function rejectGroupReportAdmin(reportId) {
+  await ensureAuthenticated();
+  await db.collection('groupReports').doc(reportId).update({ st: 'r', ht: Date.now() });
+}
+
+// ============================================================
+// 그룹별 시간표 유무 (팝업 채널 선택 화면 정렬용)
+// ============================================================
+
+/**
+ * 주어진 채널 중 하나라도 보이는 시간표가 있는가.
+ * weekStart를 주면 그 주차만 본다.
+ * 'in'은 한 번에 10개까지라 나눠서 조회하고, 하나라도 찾으면 바로 멈춘다.
+ * 보안 규칙(비관리자는 h==false && r==false)을 만족하도록 필터를 명시한다.
+ * 등식 필터만 쓰므로 복합 인덱스가 필요 없다.
+ * @param {string[]} channelIds
+ * @param {string} [weekStart] "20261130"
+ */
+async function hasAnyVisibleTimetable(channelIds, weekStart = null) {
+  await ensureAuthenticated();
+  for (let i = 0; i < channelIds.length; i += 10) {
+    let query = db.collection('timetables')
+      .where('ch', 'in', channelIds.slice(i, i + 10))
+      .where('h', '==', false)
+      .where('r', '==', false);
+    if (weekStart) query = query.where('ws', '==', weekStart);
+    const snapshot = await query.limit(1).get();
+    if (!snapshot.empty) return true;
+  }
+  return false;
 }
 
 /**
