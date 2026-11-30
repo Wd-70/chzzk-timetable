@@ -60,7 +60,54 @@ async function resolveChannel(channelId) {
 // ============================================================
 
 /**
- * @typedef {{id: string, name: string, imageUrl: string|null, verified: boolean, followers: number, live: boolean}} SearchedChannel
+ * 치지직 인증 마크 종류 (API: officialChannel, verifiedMark + verifiedMarkType)
+ * @returns {'official'|'partner'|'challenger'|null}
+ */
+function channelMarkOf(c) {
+  if (c.officialChannel) return 'official';
+  if (!c.verifiedMark) return null;
+  return c.verifiedMarkType === 'CHALLENGER' ? 'challenger' : 'partner';
+}
+
+const CHANNEL_MARKS = {
+  partner: {
+    title: '파트너 스트리머',
+    // 초록 육각형
+    svg: '<polygon points="8,0.6 14.6,4.3 14.6,11.7 8,15.4 1.4,11.7 1.4,4.3" fill="#10d696"/><polygon points="8,3 12.4,5.5 12.4,10.5 8,13 3.6,10.5 3.6,5.5" fill="#0b5f57"/>',
+    check: '#4dffc3',
+  },
+  challenger: {
+    title: '챌린저 스트리머',
+    // 금색 오각형
+    svg: '<polygon points="8,0.8 15.2,6 12.5,14.6 3.5,14.6 0.8,6" fill="#f3b33d"/><polygon points="8,3.3 12.8,6.8 11,12.4 5,12.4 3.2,6.8" fill="#7a5410"/>',
+    check: '#ffd84a',
+  },
+  official: {
+    title: '공식 채널',
+    // 파란 팔각 별
+    svg: '<polygon points="8,0.4 10.2,3 13.4,2.6 13,5.8 15.6,8 13,10.2 13.4,13.4 10.2,13 8,15.6 5.8,13 2.6,13.4 3,10.2 0.4,8 3,5.8 2.6,2.6 5.8,3" fill="#3f8cff"/><circle cx="8" cy="8" r="4.6" fill="#1a46c8"/>',
+    check: '#8fdcff',
+  },
+};
+
+/** 인증 마크 아이콘 (고정 SVG 문자열 — 사용자 데이터 없음) */
+function channelMarkEl(mark) {
+  const m = CHANNEL_MARKS[mark];
+  if (!m) return null;
+  const el = document.createElement('span');
+  el.className = 'cs-mark cs-mark-' + mark;
+  el.title = m.title;
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', m.title);
+  el.innerHTML =
+    '<svg viewBox="0 0 16 16" aria-hidden="true">' + m.svg +
+    '<path d="M5.4 8.2 7.2 10l3.6-4" fill="none" stroke="' + m.check +
+    '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return el;
+}
+
+/**
+ * @typedef {{id: string, name: string, imageUrl: string|null, mark: string|null, followers: number, live: boolean}} SearchedChannel
  * @returns {Promise<SearchedChannel[]>}
  */
 function searchChzzkChannels(keyword, { size = 6 } = {}) {
@@ -83,7 +130,7 @@ function searchChzzkChannels(keyword, { size = 6 } = {}) {
           id: c.channelId,
           name: c.channelName || c.channelId,
           imageUrl: c.channelImageUrl || null,
-          verified: !!c.verifiedMark,
+          mark: channelMarkOf(c),
           followers: c.followerCount || 0,
           live: !!c.openLive,
         }))
@@ -129,9 +176,12 @@ function csEl(tag, className, text) {
  * @param {string} [opts.title] 결과 목록 머리말
  * @param {number} [opts.size]
  * @param {(state: {query: string, count: number}) => void} [opts.onStateChange]
+ * @param {(channels: SearchedChannel[]) => Promise<Map<string, Array<{text: string, kind?: string, title?: string}>>>} [opts.annotate]
+ *   검색 목적에 맞는 정보를 결과에 덧붙인다 (예: 이번 주 시간표 있음, 소속 그룹).
+ *   결과를 먼저 보여 주고, 정보가 오면 다시 그린다.
  */
 function attachChannelSearch(input, opts) {
-  const { onPick, disabledReason = () => null, title = '', size = 6, onStateChange } = opts;
+  const { onPick, disabledReason = () => null, title = '', size = 6, onStateChange, annotate = null } = opts;
   const anchor = opts.anchor || input;
 
   const panel = csEl('div', 'cs-panel');
@@ -143,7 +193,11 @@ function attachChannelSearch(input, opts) {
   status.hidden = true;
   if (head) panel.appendChild(head);
   panel.append(list, status);
-  anchor.insertAdjacentElement('afterend', panel);
+  // anchor가 아직 부모에 붙기 전이면 insertAdjacentElement가 조용히 실패하므로, 첫 검색 때 다시 붙인다
+  const ensurePanel = () => {
+    if (!panel.isConnected && anchor.parentNode) anchor.insertAdjacentElement('afterend', panel);
+  };
+  ensurePanel();
 
   let timer = null;
   let seq = 0;
@@ -151,6 +205,7 @@ function attachChannelSearch(input, opts) {
   let active = -1;
   let pickWhenReady = false;
   let lastQuery = '';
+  let annotations = new Map(); // channelId → [{text, kind, title}]
 
   const notify = () => onStateChange && onStateChange({ query: lastQuery, count: results.length });
 
@@ -192,7 +247,8 @@ function attachChannelSearch(input, opts) {
     return first >= 0 ? pick(first) : false;
   };
 
-  const render = () => {
+  const render = ({ keepActive = false } = {}) => {
+    const prevActive = active;
     list.replaceChildren(
       ...results.map((c, i) => {
         const reason = disabledReason(c);
@@ -208,14 +264,29 @@ function attachChannelSearch(input, opts) {
         const text = csEl('span', 'cs-text');
         const nameRow = csEl('span', 'cs-name-row');
         nameRow.appendChild(csEl('span', 'cs-name', c.name));
-        if (c.verified) {
-          const badge = csEl('span', 'cs-verified', '✓');
-          badge.title = '파트너 스트리머';
-          nameRow.appendChild(badge);
-        }
+        const mark = channelMarkEl(c.mark);
+        if (mark) nameRow.appendChild(mark);
         const meta = [`팔로워 ${formatFollowerCount(c.followers)}`];
         if (c.live) meta.push('방송 중');
         text.append(nameRow, csEl('span', 'cs-meta', meta.join(' · ')));
+
+        const allTags = annotations.get(c.id) || [];
+        // kind 'ring'은 글자 대신 아바타 둘레 링으로 은은하게 표시한다 (뜻은 툴팁으로)
+        const ring = allTags.find((t) => t.kind === 'ring');
+        if (ring) {
+          avatar.classList.add('has-tt');
+          avatar.title = ring.title || ring.text || '';
+        }
+        const tags = allTags.filter((t) => t.kind !== 'ring');
+        if (tags.length) {
+          const tagRow = csEl('span', 'cs-tags');
+          for (const t of tags) {
+            const tag = csEl('span', ('cs-tag ' + (t.kind ? 'cs-tag-' + t.kind : '')).trim(), t.text);
+            if (t.title) tag.title = t.title;
+            tagRow.appendChild(tag);
+          }
+          text.appendChild(tagRow);
+        }
 
         row.append(avatar, text);
         if (reason) row.appendChild(csEl('span', 'cs-reason', reason));
@@ -232,20 +303,32 @@ function attachChannelSearch(input, opts) {
       })
     );
     active = -1;
+    if (keepActive && prevActive >= 0 && prevActive < results.length) highlight(prevActive);
   };
 
   const run = async (query) => {
     const mySeq = ++seq;
     lastQuery = query;
+    ensurePanel();
     panel.hidden = false;
     if (!results.length) setStatus('검색 중…');
     try {
       const found = await searchChzzkChannels(query, { size });
       if (mySeq !== seq) return;
       results = found;
+      annotations = new Map();
       render();
       setStatus(found.length ? '' : `'${query}' 채널을 찾지 못했어요.`);
       notify();
+      if (annotate && found.length) {
+        annotate(found)
+          .then((map) => {
+            if (mySeq !== seq || !map) return;
+            annotations = map;
+            render({ keepActive: true });
+          })
+          .catch((error) => console.warn('검색 결과 보강 실패:', error));
+      }
       if (pickWhenReady) {
         pickWhenReady = false;
         pickBest();

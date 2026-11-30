@@ -449,4 +449,38 @@ async function getChannelInfo(channelId) {
   return { ...basic, isLive };
 }
 
+/**
+ * 다시보기 주소에서 영상 번호를 꺼낸다.
+ * 예) https://chzzk.naver.com/video/16430122 → "16430122"
+ */
+function extractVideoNo(url) {
+  const m = String(url || '').match(/chzzk\.naver\.com\/video\/(\d+)/);
+  return m ? m[1] : null;
+}
+
+/**
+ * 다시보기 영상의 채널과 방송 시각.
+ * @returns {Promise<{channelId: string, title: string, broadcastAt: Date|null} | null>}
+ */
+async function getVideoChannel(videoNo) {
+  try {
+    const res = await fetchWithTimeout(`https://api.chzzk.naver.com/service/v3/videos/${videoNo}`, 4000);
+    if (!res.ok) return null;
+    const c = (await res.json()).content || {};
+    const channelId = c.channel?.channelId;
+    if (!channelId) return null;
+    // 생방송을 시작한 시각이 있으면 그 날짜가 '방송한 주'에 가깝다 (없으면 게시 시각)
+    const raw = c.liveOpenDate || c.publishDate || null;
+    const broadcastAt = raw ? new Date(raw.replace(' ', 'T')) : null;
+    return {
+      channelId,
+      title: c.videoTitle || '',
+      broadcastAt: broadcastAt && !isNaN(broadcastAt) ? broadcastAt : null,
+    };
+  } catch (error) {
+    console.warn('다시보기 채널 조회 실패:', videoNo, error);
+    return null;
+  }
+}
+
 console.log('✅ Utils loaded');

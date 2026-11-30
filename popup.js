@@ -46,10 +46,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('adminLinkSeparator').hidden = !isAdminUser;
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const channelId = tab?.url ? extractChannelId(tab.url) : null;
+    let channelId = tab?.url ? extractChannelId(tab.url) : null;
+
+    // 다시보기 페이지면 영상의 채널로 연다
+    let vod = null;
+    const videoNo = !channelId && tab?.url ? extractVideoNo(tab.url) : null;
+    if (videoNo) {
+      vod = await getVideoChannel(videoNo);
+      channelId = vod?.channelId || null;
+    }
 
     if (channelId) {
-      await openChannel(channelId);
+      await openChannel(channelId, { vod });
     } else {
       await showPicker();
     }
@@ -62,6 +70,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 /** 화면 전환과 무관하게 한 번만 거는 리스너 */
 function bindStaticListeners() {
+  enhanceHorizontalScroll(document.getElementById('groupMembers'));
   guardTimetableImage(document.getElementById('mainTimetable'), {
     mode: 'block',
     detail: () => '원본이 지워졌거나 주소가 바뀌었을 수 있어요. 잘못된 시간표라면 신고해 주세요.',
@@ -100,6 +109,11 @@ function bindStaticListeners() {
   pickerSearch = attachChannelSearch(document.getElementById('pickerInput'), {
     anchor: document.getElementById('pickerSearch'),
     title: '치지직 채널',
+    // 시간표를 보러 온 검색이라 이번 주 시간표가 있는 채널을 표시한다
+    annotate: async (channels) => {
+      const withWeek = await timetablePresence(channels.map((c) => c.id), currentWeek.startCompact);
+      return new Map([...withWeek].map((id) => [id, [{ kind: 'ring', title: '이번 주 시간표 있음' }]]));
+    },
     onPick: (c) => {
       applyPickerFilter();
       openChannel(c.id);
@@ -159,13 +173,14 @@ function setView(name) {
  * @param {object} opts
  * @param {boolean} opts.keepWeek 그룹 멤버 간 전환처럼 보던 주차를 유지할 때
  */
-async function openChannel(channelId, { keepWeek = false } = {}) {
+async function openChannel(channelId, { keepWeek = false, vod = null } = {}) {
   const seq = ++channelLoadSeq;
   currentChannelId = channelId;
   if (!keepWeek) selectedWeek = currentWeek;
 
   setView('channel');
   renderChannelHeader(null);
+  renderVodNote(vod);
   updateWeekDisplay();
   window.scrollTo(0, 0);
 
@@ -191,6 +206,41 @@ async function openChannel(channelId, { keepWeek = false } = {}) {
   }
 
   await Promise.all([loadTimetables(), loadGroupStrip(seq)]);
+}
+
+/**
+ * 다시보기 페이지에서 열었을 때: 방송 날짜를 알려 주고,
+ * 그 방송이 이번 주가 아니면 그 주 시간표로 바로 갈 수 있게 한다.
+ * 다른 채널로 옮기면(vod 없음) 숨긴다.
+ */
+function renderVodNote(vod) {
+  const note = document.getElementById('vodNote');
+  const btn = document.getElementById('vodWeekBtn');
+  if (!vod) {
+    note.hidden = true;
+    return;
+  }
+  const at = vod.broadcastAt;
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
+  document.getElementById('vodNoteText').textContent = at
+    ? `다시보기 · ${at.getMonth() + 1}/${at.getDate()}(${days[at.getDay()]}) 방송`
+    : '다시보기';
+  document.getElementById('vodNoteText').title = vod.title || '';
+  note.hidden = false;
+
+  const vodWeek = at ? getWeekFromDate(at) : null;
+  const differs = vodWeek && vodWeek.startCompact !== currentWeek.startCompact;
+  btn.hidden = !differs;
+  if (differs) {
+    btn.textContent = '그 주 시간표 보기';
+    btn.onclick = async () => {
+      selectedWeek = vodWeek;
+      updateWeekDisplay();
+      markGroupRings();
+      btn.hidden = true;
+      await loadTimetables();
+    };
+  }
 }
 
 function renderChannelHeader(info) {
@@ -350,7 +400,7 @@ async function renderRecentChannels() {
           role: 'button',
           tabindex: '0',
           title: c.name || c.id,
-          dataset: { name: (c.name || '').toLowerCase() },
+          dataset: { name: (c.name || '').toLowerCase(), id: c.id, label: c.name || c.id },
           onclick: () => openChannel(c.id),
           onkeydown: (e) => {
             if (e.key === 'Enter') openChannel(c.id);
@@ -366,7 +416,8 @@ async function renderRecentChannels() {
         getChannelBasicInfo(c.id).then((info) => {
           if (info.imageUrl) avatar.querySelector('img').src = info.imageUrl;
           nameEl.textContent = info.name;
-          tile.title = info.name;
+          tile.dataset.label = info.name;
+          refreshTitle(tile);
           tile.dataset.name = (info.name || '').toLowerCase();
           if (info.name !== c.id) fillRecentChannelInfo(c.id, info);
         });
@@ -374,6 +425,20 @@ async function renderRecentChannels() {
       return tile;
     })
   );
+  markRecentRings();
+}
+
+/** 최근 본 채널 중 이번 주 시간표가 있는 채널에 링 */
+async function markRecentRings() {
+  const tiles = [...document.querySelectorAll('#recentGrid .channel-tile')];
+  if (!tiles.length) return;
+  const set = await timetablePresence(tiles.map((t) => t.dataset.id), currentWeek.startCompact);
+  for (const tile of tiles) {
+    const has = set.has(tile.dataset.id);
+    tile.querySelector('.avatar').classList.toggle('has-tt', has);
+    tile.dataset.tt = has ? '이번 주 시간표 있음' : '';
+    refreshTitle(tile);
+  }
 }
 
 /** 최근 채널 항목의 이름/이미지만 채운다 (순서와 시각은 유지) */
@@ -559,6 +624,7 @@ async function renderPickerGroups() {
                   )
                 )
               );
+              enhanceHorizontalScroll(row);
             }
           },
         },
@@ -596,7 +662,7 @@ function renderMemberRow(container, channelIds, { activeId = null, onSelect }) {
     const item = h(
       'button',
       {
-        class: `member offline ${id === activeId ? 'active' : ''}`,
+        class: `member ${id === activeId ? 'active' : ''}`.trim(),
         dataset: { channelId: id },
         onclick: () => onSelect(id),
       },
@@ -608,12 +674,13 @@ function renderMemberRow(container, channelIds, { activeId = null, onSelect }) {
     getChannelBasicInfo(id).then((basic) => {
       if (basic.imageUrl) img.src = basic.imageUrl;
       name.textContent = basic.name;
-      item.title = basic.name;
+      item.dataset.label = basic.name;
+      refreshTitle(item);
       getChannelLiveStatus(id).then((isLive) => {
         if (!isLive) return;
-        item.classList.remove('offline');
         avatar.classList.add('is-live');
-        item.title = `${basic.name} · 방송 중`;
+        item.dataset.live = '방송 중';
+        refreshTitle(item);
       });
     });
   }
@@ -643,6 +710,8 @@ async function loadGroupStrip(seq) {
     row.querySelectorAll('.member').forEach((m) => {
       m.classList.toggle('active', m.dataset.channelId === currentChannelId);
     });
+    centerActiveMember(row);
+    markGroupRings();
     return;
   }
   row.dataset.groupId = currentGroup.id;
@@ -651,6 +720,118 @@ async function loadGroupStrip(seq) {
     onSelect: (id) => {
       if (id !== currentChannelId) openChannel(id, { keepWeek: true });
     },
+  });
+  // 레이아웃이 잡힌 뒤에 가운데로 옮긴다
+  requestAnimationFrame(() => centerActiveMember(row, { smooth: false }));
+  markGroupRings();
+}
+
+// ============================================================
+// 가로로 넘치는 멤버 줄 — 가로 스크롤 수단이 없어도 닿을 수 있게
+// ============================================================
+// - 넘치는 쪽 가장자리에 페이드 + 원형 화살표 (끝에 닿으면 사라짐)
+// - 세로 휠을 가로 이동으로 (끝에 닿으면 페이지 스크롤에 양보)
+// - ←/→ 키로 멤버 사이 이동 (포커스된 멤버는 브라우저가 보이게 스크롤)
+
+function enhanceHorizontalScroll(row) {
+  if (!row || row.dataset.hscroll) return;
+  row.dataset.hscroll = '1';
+
+  const wrap = h('div', { class: 'hscroll' });
+  row.parentNode.insertBefore(wrap, row);
+  const prev = h('button', { class: 'hscroll-btn prev', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: '앞쪽 멤버' }, icon('prev'));
+  const next = h('button', { class: 'hscroll-btn next', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: '뒤쪽 멤버' }, icon('next'));
+  wrap.append(row, prev, next);
+
+  const step = () => Math.max(row.clientWidth * 0.75, 120);
+  prev.addEventListener('click', () => row.scrollBy({ left: -step(), behavior: 'smooth' }));
+  next.addEventListener('click', () => row.scrollBy({ left: step(), behavior: 'smooth' }));
+
+  const update = () => {
+    const max = row.scrollWidth - row.clientWidth;
+    wrap.classList.toggle('can-prev', row.scrollLeft > 2);
+    wrap.classList.toggle('can-next', row.scrollLeft < max - 2);
+  };
+  row.addEventListener('scroll', update, { passive: true });
+  new ResizeObserver(update).observe(row);
+  new MutationObserver(update).observe(row, { childList: true });
+
+  row.addEventListener(
+    'wheel',
+    (e) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; // 이미 가로 입력이면 그대로
+      const max = row.scrollWidth - row.clientWidth;
+      if (max <= 0) return;
+      const atStart = row.scrollLeft <= 0 && e.deltaY < 0;
+      const atEnd = row.scrollLeft >= max - 1 && e.deltaY > 0;
+      if (atStart || atEnd) return; // 끝이면 페이지 스크롤로
+      e.preventDefault();
+      row.scrollLeft += e.deltaY;
+    },
+    { passive: false }
+  );
+
+  row.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const items = [...row.querySelectorAll('.member')];
+    const i = items.indexOf(document.activeElement);
+    if (i < 0) return;
+    const target = items[e.key === 'ArrowRight' ? Math.min(i + 1, items.length - 1) : Math.max(i - 1, 0)];
+    e.preventDefault();
+    target.focus();
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  });
+
+  update();
+}
+
+/** 선택된 멤버가 보이도록 줄 가운데로 */
+function centerActiveMember(row, { smooth = true } = {}) {
+  const active = row.querySelector('.member.active');
+  if (!active || row.scrollWidth <= row.clientWidth) return;
+  const left = active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2;
+  row.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
+}
+
+// ============================================================
+// 시간표 있음 표시 (아바타 둘레 링)
+// ============================================================
+// 정확한 정보보다 '여기엔 뭔가 있다'는 느낌만 은은하게 준다.
+// 뜻은 마우스를 올렸을 때 툴팁으로만 알려 준다.
+
+const presenceCache = new Map(); // `${weekStart}:${channelId}` → boolean
+
+/** 주어진 채널 중 그 주에 시간표가 있는 채널 (캐시 우선, 없는 것만 조회) */
+async function timetablePresence(channelIds, weekStart) {
+  const missing = [...new Set(channelIds)].filter((id) => !presenceCache.has(`${weekStart}:${id}`));
+  if (missing.length) {
+    try {
+      const found = await channelsWithVisibleTimetable(missing, weekStart);
+      missing.forEach((id) => presenceCache.set(`${weekStart}:${id}`, found.has(id)));
+    } catch (error) {
+      console.warn('시간표 유무 조회 실패:', error);
+    }
+  }
+  return new Set(channelIds.filter((id) => presenceCache.get(`${weekStart}:${id}`)));
+}
+
+/** 이름 · 방송 중 · 시간표 있음을 한 줄 툴팁으로 */
+function refreshTitle(el) {
+  el.title = [el.dataset.label, el.dataset.live, el.dataset.tt].filter(Boolean).join(' · ');
+}
+
+/** 그룹 멤버 줄: 지금 보고 있는 주차 기준으로 링을 켠다 */
+async function markGroupRings() {
+  if (!currentGroup) return;
+  const weekStart = selectedWeek.startCompact;
+  const set = await timetablePresence(currentGroup.channelIds, weekStart);
+  if (weekStart !== selectedWeek.startCompact) return; // 그새 주차를 옮겼다
+  const label = `${document.getElementById('weekName').textContent} 시간표 있음`;
+  document.querySelectorAll('#groupMembers .member').forEach((m) => {
+    const has = set.has(m.dataset.channelId);
+    m.querySelector('.avatar').classList.toggle('has-tt', has);
+    m.dataset.tt = has ? label : '';
+    refreshTitle(m);
   });
 }
 
@@ -672,6 +853,9 @@ async function loadTimetables() {
     // 그사이 채널이나 주차가 바뀌었으면 버린다
     if (channelId !== currentChannelId || weekStart !== selectedWeek.startCompact) return;
     timetables = result;
+    const known = presenceCache.get(`${weekStart}:${channelId}`);
+    presenceCache.set(`${weekStart}:${channelId}`, result.length > 0);
+    if (known !== result.length > 0) markGroupRings();
   } catch (error) {
     console.error('시간표 로드 오류:', error);
     timetables = [];
@@ -805,6 +989,7 @@ async function handleDelete() {
 async function moveWeek(delta) {
   selectedWeek = getOffsetWeek(selectedWeek.startCompact, delta);
   updateWeekDisplay();
+  markGroupRings();
   await loadTimetables();
 }
 

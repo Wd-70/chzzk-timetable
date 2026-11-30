@@ -222,6 +222,30 @@ function channelEl(channelId, { size = '', tags = true, exceptGroupId = null, su
   );
 }
 
+/** 검색 결과용: 채널별 소속 그룹 태그 (exceptGroupId 제외) */
+async function groupAnnotations(channels, exceptGroupId = null) {
+  const map = new Map();
+  for (const c of channels) {
+    const tags = (state.groupsByChannel.get(c.id) || [])
+      .filter((g) => g.id !== exceptGroupId)
+      .map((g) => ({ text: g.name || '이름 없는 그룹', kind: 'group', title: '이미 속한 그룹' }));
+    if (tags.length) map.set(c.id, tags);
+  }
+  return map;
+}
+
+/** 이번 주에 공개 시간표가 있는 채널 (세션 동안 1회 조회, 그룹 화면과 공유) */
+let thisWeekChannelsPromise = null;
+function thisWeekChannels() {
+  if (!thisWeekChannelsPromise) {
+    thisWeekChannelsPromise = AdminData.channelsWithTimetable(state.week.startCompact).catch((error) => {
+      thisWeekChannelsPromise = null;
+      throw error;
+    });
+  }
+  return thisWeekChannelsPromise;
+}
+
 // ============================================================
 // 초기화 / 라우팅
 // ============================================================
@@ -270,6 +294,7 @@ function bindChrome() {
   $('refreshBtn').addEventListener('click', async () => {
     const btn = $('refreshBtn');
     btn.classList.add('spinning');
+    thisWeekChannelsPromise = null;
     try {
       await loadGroups();
       await Promise.all([refreshCounts(), renderView(state.view)]);
@@ -877,6 +902,19 @@ function bindTimetables() {
   ttChannelSearch = attachChannelSearch(input, {
     anchor: $('ttChannelSearchSlot'),
     size: 8,
+    // 시간표를 찾는 검색이라 이번 주 등록 여부와 소속 그룹을 함께 표시한다
+    annotate: async (channels) => {
+      const [week, groups] = await Promise.all([thisWeekChannels(), groupAnnotations(channels)]);
+      const map = new Map();
+      for (const c of channels) {
+        const tags = [
+          ...(week.has(c.id) ? [{ text: '이번 주 시간표 있음', kind: 'week' }] : []),
+          ...(groups.get(c.id) || []),
+        ];
+        if (tags.length) map.set(c.id, tags);
+      }
+      return map;
+    },
     onPick: (c) => setTtChannel({ id: c.id, name: c.name, imageUrl: c.imageUrl }),
   });
   input.addEventListener('keydown', async (e) => {
@@ -1257,10 +1295,7 @@ function bindGroups() {
 async function renderGroups() {
   $('groupList').replaceChildren(h('div', { class: 'loading-row' }, '불러오는 중…'));
   try {
-    const [weekChannels, pending] = await Promise.all([
-      AdminData.channelsWithTimetable(state.week.startCompact),
-      AdminData.listGroupReports('p'),
-    ]);
+    const [weekChannels, pending] = await Promise.all([thisWeekChannels(), AdminData.listGroupReports('p')]);
     state.g.weekChannels = weekChannels;
     state.g.pendingByGroup = new Map();
     for (const r of pending) {
@@ -1359,6 +1394,8 @@ function openGroupEditor(group) {
   const addInput = h('input', { type: 'text', placeholder: '채널 이름 검색 또는 URL·ID', autocomplete: 'off' });
   const addField = h('div', { class: 'field' }, icon('search'), addInput);
   const addError = h('p', { class: 'field-error', hidden: true });
+  // 검색 결과 목록은 addField 바로 뒤에 붙으므로, 붙이기 전에 부모가 있어야 한다
+  const addBlock = h('div', {}, h('span', { class: 'section-label' }, '멤버 추가'), addField, addError);
 
   const render = () => {
     countLabel.textContent = `멤버 ${members.length}명`;
@@ -1412,6 +1449,8 @@ function openGroupEditor(group) {
     anchor: addField,
     size: 8,
     disabledReason: (c) => (members.includes(c.id) ? '이미 멤버' : null),
+    // 그룹 작업을 위한 검색이라 이미 속한 다른 그룹을 표시한다
+    annotate: async (channels) => groupAnnotations(channels, group?.id),
     onPick: (c) => {
       addMember(c);
       addInput.focus();
@@ -1452,7 +1491,7 @@ function openGroupEditor(group) {
       : null,
     h('div', {}, h('span', { class: 'section-label' }, '그룹 이름'), nameInput),
     h('div', {}, countLabel, list),
-    h('div', {}, h('span', { class: 'section-label' }, '멤버 추가'), addField, addError)
+    addBlock
   );
   render();
 

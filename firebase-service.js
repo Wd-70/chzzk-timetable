@@ -458,4 +458,27 @@ async function hasAnyVisibleTimetable(channelIds, weekStart = null) {
 }
 
 
+/**
+ * 주어진 채널 중 해당 주차에 보이는 시간표가 있는 채널 집합 (검색 결과 표시용)
+ * 등식 필터만 써서 복합 인덱스가 필요 없다.
+ * @param {string[]} channelIds
+ * @param {string} weekStart "20261130"
+ * @returns {Promise<Set<string>>}
+ */
+async function channelsWithVisibleTimetable(channelIds, weekStart) {
+  await ensureAuthenticated();
+  const found = new Set();
+  const ids = [...new Set(channelIds)];
+  for (let i = 0; i < ids.length; i += 10) {
+    const snapshot = await db.collection('timetables')
+      .where('ch', 'in', ids.slice(i, i + 10))
+      .where('ws', '==', weekStart)
+      .where('h', '==', false)
+      .where('r', '==', false)
+      .get();
+    snapshot.forEach((doc) => found.add(doc.data().ch));
+  }
+  return found;
+}
+
 console.log('✅ Firebase Service loaded');

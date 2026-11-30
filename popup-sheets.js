@@ -222,7 +222,7 @@ const GROUP_REPORT_TYPES = {
  * @param {Set<string>} opts.exclude 추가할 수 없는 채널 (이미 그룹 멤버 등)
  * @param {Function} opts.onChange 목록이 바뀔 때 호출 (ids 배열)
  */
-function channelChipInput({ initial = [], exclude = new Set(), onChange, chipClass = '' }) {
+function channelChipInput({ initial = [], exclude = new Set(), onChange, chipClass = '', groupId = null }) {
   const items = new Map(initial.map((c) => [c.id, c]));
   const list = h('div', { class: 'chip-list' });
   const input = h('input', { class: 'input', type: 'text', placeholder: '채널 이름 검색 또는 URL·ID' });
@@ -293,6 +293,18 @@ function channelChipInput({ initial = [], exclude = new Set(), onChange, chipCla
   search = attachChannelSearch(input, {
     anchor: row,
     disabledReason: (c) => blockedReason(c.id),
+    // 그룹 작업을 위한 검색이라 이미 속한 다른 그룹을 표시한다
+    annotate: async (channels) => {
+      const groups = await getGroups();
+      const map = new Map();
+      for (const c of channels) {
+        const tags = groups
+          .filter((g) => g.id !== groupId && (g.channelIds || []).includes(c.id))
+          .map((g) => ({ text: g.name || '이름 없는 그룹', kind: 'group', title: '이미 속한 그룹' }));
+        if (tags.length) map.set(c.id, tags);
+      }
+      return map;
+    },
     onPick: (c) => {
       error.hidden = true;
       items.set(c.id, { id: c.id, name: c.name, imageUrl: c.imageUrl });
@@ -355,6 +367,7 @@ async function openGroupReportSheet(group, contextChannelId = null) {
     if (type === 'add') {
       const chips = channelChipInput({
         exclude: new Set(memberIds),
+        groupId: group.id,
         chipClass: 'is-new',
         onChange: (ids) => (submit.disabled = ids.length === 0),
       });

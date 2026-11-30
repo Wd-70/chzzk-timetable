@@ -101,17 +101,49 @@
   text-overflow: ellipsis;
 }
 
-.cs-verified {
+/* 인증 마크: 파트너(초록 육각형) · 챌린저(금색 오각형) · 공식(파란 별) */
+.cs-mark {
   flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--accent, #00ffa3);
-  color: var(--accent-ink, #03140d);
-  font-size: 9px;
-  font-weight: 900;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+
+.cs-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 검색 목적에 맞춘 덧붙임 정보 */
+.cs-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.cs-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--surface-3, #292a2f);
+  color: var(--text-2, #a4a6ae);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cs-tag-week {
+  background: var(--accent-soft, rgba(0, 255, 163, 0.12));
+  color: var(--accent, #00ffa3);
+}
+
+.cs-tag-group {
+  background: rgba(108, 184, 255, 0.12);
+  color: #6cb8ff;
 }
 
 .cs-meta {

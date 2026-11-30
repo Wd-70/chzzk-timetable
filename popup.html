@@ -29,6 +29,7 @@
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></symbol>
       <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.35-4.35" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" /></symbol>
       <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></symbol>
     </svg>
 
@@ -100,6 +101,13 @@
             </div>
             <span id="channelSub" class="channel-sub"></span>
           </div>
+        </div>
+
+        <!-- 다시보기 페이지에서 열었을 때 -->
+        <div id="vodNote" class="vod-note" hidden>
+          <svg class="ic"><use href="#i-play" /></svg>
+          <span id="vodNoteText"></span>
+          <button id="vodWeekBtn" class="chip-btn" hidden></button>
         </div>
 
         <div class="week-bar">
