@@ -213,7 +213,41 @@ const GROUP_REPORT_TYPES = {
   remove: { label: '멤버 제외', desc: '멤버가 아닌 채널이 있어요' },
   rename: { label: '이름 수정', desc: '이름이 틀렸거나 바뀌었어요' },
   gone: { label: '사라진 그룹', desc: '해체 · 활동 종료' },
+  other: { label: '기타', desc: '나뉘거나 합쳐지는 등 다른 상황' },
 };
+
+const OTHER_REPORT_MIN_LENGTH = 5;
+
+/**
+ * '기타' 제보 입력 — 정해진 유형으로 담을 수 없는 상황(그룹이 나뉨, 다른 그룹과 합쳐짐 등)을
+ * 글로 설명하고, 관련 채널을 (이름 검색으로) 함께 알려 준다.
+ * @returns {{el: HTMLElement, isValid: () => boolean, values: () => {note: string, channelIds: string[]}}}
+ */
+function otherReportForm({ groupId = null, initial = [], onValidChange }) {
+  const desc = h('textarea', {
+    class: 'input',
+    maxlength: '300',
+    rows: '4',
+    placeholder: '어떤 상황인지 알려 주세요.\n예) 그룹이 둘로 나뉘었어요 / ○○ 그룹과 합쳐졌어요',
+  });
+  const chips = channelChipInput({ initial, groupId });
+  const isValid = () => desc.value.trim().length >= OTHER_REPORT_MIN_LENGTH;
+  desc.addEventListener('input', () => onValidChange && onValidChange(isValid()));
+
+  const el = h(
+    'div',
+    { class: 'sheet-stack' },
+    h('div', {}, h('label', { class: 'field-label' }, '상황 설명'), desc),
+    h(
+      'div',
+      {},
+      h('label', { class: 'field-label' }, '관련 채널 ', h('span', { class: 'field-optional' }, '(선택)')),
+      chips.el
+    )
+  );
+  el.style.display = 'contents';
+  return { el, isValid, values: () => ({ note: desc.value.trim(), channelIds: chips.ids() }) };
+}
 
 /**
  * 채널 칩 입력기 — 채널 이름으로 검색해 고르거나, URL/ID를 넣어 칩으로 추가한다.
@@ -405,6 +439,13 @@ async function openGroupReportSheet(group, contextChannelId = null) {
       });
       formSlot.replaceChildren(h('label', { class: 'field-label' }, '새 그룹 이름'), nameInput);
       collect = () => ({ name: nameInput.value.trim() });
+    } else if (type === 'other') {
+      const form = otherReportForm({
+        groupId: group.id,
+        onValidChange: (ok) => (submit.disabled = !ok),
+      });
+      formSlot.replaceChildren(form.el);
+      collect = () => (form.isValid() ? form.values() : null);
     } else if (type === 'gone') {
       formSlot.replaceChildren(
         h(
@@ -419,6 +460,8 @@ async function openGroupReportSheet(group, contextChannelId = null) {
     }
     note.placeholder =
       type === 'gone' ? '해체 공지 링크 등 근거 (선택)' : '근거나 참고 링크 (선택)';
+    // 기타는 상황 설명이 곧 메모라 별도 메모란을 숨긴다
+    note.hidden = type === 'other';
   };
 
   const typeOptions = optionList(
@@ -486,7 +529,12 @@ async function openNewGroupSheet(contextChannelId) {
     h('div', {}, h('label', { class: 'field-label' }, '멤버 (2명 이상)'), chips.el),
     h('div', {}, h('label', { class: 'field-label' }, '그룹 이름'), nameInput),
     note,
-    submit
+    submit,
+    h(
+      'button',
+      { class: 'link-inline sheet-alt', type: 'button', onclick: () => openOtherGroupSheet(null, contextChannelId) },
+      h('span', {}, '그룹이 나뉘거나 합쳐지는 등 다른 상황인가요? ', h('b', {}, '기타 제보'))
+    )
   );
   body.style.display = 'contents';
 
@@ -509,6 +557,55 @@ async function openNewGroupSheet(contextChannelId) {
   });
 
   Sheet.open('새 그룹 제보', body);
+}
+
+/**
+ * 기타 그룹 제보 시트 — 특정 그룹에 묶이지 않은 상황용
+ * @param {object|null} group 관련 그룹 (없으면 null)
+ * @param {string|null} contextChannelId 미리 넣어 둘 채널
+ */
+async function openOtherGroupSheet(group = null, contextChannelId = null) {
+  const initial = contextChannelId ? await loadChannels([contextChannelId]) : [];
+  const submit = h('button', { class: 'btn btn-accent btn-block', disabled: true }, '제보하기');
+  const form = otherReportForm({
+    groupId: group?.id || null,
+    initial,
+    onValidChange: (ok) => (submit.disabled = !ok),
+  });
+
+  const body = h(
+    'div',
+    {},
+    h(
+      'p',
+      { class: 'notice' },
+      '그룹이 둘로 나뉘었거나 다른 그룹과 합쳐지는 등, 정해진 항목으로 알려 주기 어려운 상황을 적어 주세요. 관리자가 확인해 정리해요.'
+    ),
+    form.el,
+    submit
+  );
+  body.style.display = 'contents';
+
+  submit.addEventListener('click', async () => {
+    if (!form.isValid()) return;
+    try {
+      await withBusy(submit, '보내는 중…', () =>
+        submitGroupReport({
+          type: 'other',
+          groupId: group?.id || null,
+          groupName: group?.name || '',
+          ...form.values(),
+        })
+      );
+      Sheet.close();
+      showToast('제보가 접수됐어요. 확인 후 정리할게요.');
+    } catch (error) {
+      console.error('그룹 제보 오류:', error);
+      showToast(error.userMessage || getFriendlyErrorMessage(error), { error: true });
+    }
+  });
+
+  Sheet.open('기타 그룹 제보', body);
 }
 
 // ============================================================

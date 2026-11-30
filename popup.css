@@ -1543,6 +1543,10 @@ kbd {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.option-list.grid-2 .option:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .option-list.grid-2 .option {
   align-items: flex-start;
   padding: 10px;
@@ -1722,6 +1726,16 @@ textarea.input {
 
 .member-check:has(input:checked) span {
   text-decoration: line-through;
+}
+
+.field-optional {
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.sheet-alt {
+  justify-content: center;
+  margin-top: -2px;
 }
 
 .notice {

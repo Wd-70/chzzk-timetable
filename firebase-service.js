@@ -312,7 +312,7 @@ async function reportTimetable(timetableId, reason) {
 
 // ==================== 그룹 제보 ====================
 
-const GROUP_REPORT_TYPE_SET = new Set(['new', 'add', 'remove', 'rename', 'gone']);
+const GROUP_REPORT_TYPE_SET = new Set(['new', 'add', 'remove', 'rename', 'gone', 'other']);
 
 /**
  * 그룹 제보 접수
@@ -333,7 +333,9 @@ async function submitGroupReport({ type, groupId = null, groupName = '', channel
   const uid = auth.currentUser.uid;
 
   if (!GROUP_REPORT_TYPE_SET.has(type)) throw new Error('알 수 없는 제보 유형: ' + type);
-  if (type !== 'new' && !groupId) throw new Error('대상 그룹이 없습니다.');
+  // 새 그룹과 기타는 대상 그룹 없이도 받는다
+  if (type !== 'new' && type !== 'other' && !groupId) throw new Error('대상 그룹이 없습니다.');
+  if (type === 'other' && (note || '').trim().length < 5) throw new Error('상황 설명이 너무 짧습니다.');
 
   const ch = Array.from(new Set(channelIds)).sort();
 
@@ -345,7 +347,9 @@ async function submitGroupReport({ type, groupId = null, groupName = '', channel
   const sameKey = (d) =>
     d.t === type &&
     (d.gid || null) === (groupId || null) &&
-    (type === 'new' ? (d.ch || []).join(',') === ch.join(',') : true);
+    (type === 'new' ? (d.ch || []).join(',') === ch.join(',') : true) &&
+    // 기타는 같은 설명일 때만 중복으로 본다 (같은 그룹에 다른 상황을 여러 번 알릴 수 있게)
+    (type === 'other' ? (d.note || '') === (note || '').slice(0, 300) : true);
   if (mine.docs.some((doc) => sameKey(doc.data()))) {
     const error = new Error('duplicate-group-report');
     error.userMessage = '같은 내용의 제보가 이미 접수돼 있어요. 확인될 때까지 기다려 주세요.';

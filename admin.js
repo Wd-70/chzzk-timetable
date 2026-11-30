@@ -404,6 +404,7 @@ const GROUP_REPORT_TYPES = {
   remove: '멤버 제외',
   rename: '이름 수정',
   gone: '사라진 그룹',
+  other: '기타',
 };
 
 function bindInbox() {
@@ -761,6 +762,24 @@ function renderGroupReportCard(item) {
   } else if (r.t === 'gone') {
     diff.append(diffRow('처리', h('span', { class: 'muted' }, '그룹을 삭제해요. 각 채널의 시간표는 그대로 남아요.')));
     if (group) diff.append(diffRow('현재 멤버', h('div', { class: 'member-chips' }, members.map((id) => memberChip(id)))));
+  } else if (r.t === 'other') {
+    // 자동 반영할 수 없는 상황: 설명과 관련 채널의 현재 소속을 보여 주고 관리자가 직접 정리한다
+    diff.append(diffRow('상황', h('div', { class: 'other-desc' }, r.note || '(설명 없음)')));
+    if (group) diff.append(diffRow('현재 멤버', h('div', { class: 'member-chips' }, members.map((id) => memberChip(id)))));
+    if ((r.ch || []).length) {
+      diff.append(
+        diffRow(
+          '관련 채널',
+          h(
+            'div',
+            { class: 'other-channels' },
+            r.ch.map((id) =>
+              h('div', { class: 'other-channel' }, memberChip(id), groupTags(id) || h('span', { class: 'muted small' }, '그룹 없음'))
+            )
+          )
+        )
+      );
+    }
   }
 
   // 새 그룹/추가 멤버가 다른 그룹에 속해 있으면 알린다 (팝업은 먼저 찾은 그룹 하나만 보여준다)
@@ -776,8 +795,26 @@ function renderGroupReportCard(item) {
     if (names.length) warnings.push(`다른 그룹(${names.join(', ')})에도 속한 채널이 있어요. 팝업에는 먼저 찾은 그룹 하나만 보여요.`);
   }
 
-  const approve = h('button', { class: 'btn btn-accent btn-sm', disabled: r.t !== 'new' && !group }, icon('check'), '반영');
+  const isOther = r.t === 'other';
+  const approve = h(
+    'button',
+    {
+      class: 'btn btn-accent btn-sm',
+      disabled: !isOther && r.t !== 'new' && !group,
+      title: isOther ? '그룹 편집기에서 직접 정리한 뒤 눌러 주세요' : null,
+    },
+    icon('check'),
+    isOther ? '처리 완료' : '반영'
+  );
   const reject = h('button', { class: 'btn btn-ghost btn-sm' }, '거절');
+  // 기타: 바로 정리할 수 있게 그룹 편집기 / 관련 채널로 새 그룹 만들기
+  const extra = isOther
+    ? group
+      ? h('button', { class: 'btn btn-quiet btn-sm', onclick: () => openGroupEditor(group) }, icon('users'), '그룹 편집')
+      : (r.ch || []).length
+        ? h('button', { class: 'btn btn-quiet btn-sm', onclick: () => openGroupEditor(null, { presetIds: r.ch }) }, icon('plus'), '새 그룹으로')
+        : null
+    : null;
 
   approve.addEventListener(
     'click',
@@ -789,6 +826,16 @@ function renderGroupReportCard(item) {
         return;
       }
       if (r.t === 'gone' && !confirm(`'${group?.name}' 그룹을 삭제할까요?`)) return;
+      if (isOther) {
+        try {
+          await AdminData.resolveGroupReport(r.id);
+          dropInboxItem(item, card);
+          toast('처리 완료로 표시했어요.', { undo: reloadInboxAfterUndo(() => AdminData.reopenGroupReport(r.id)) });
+        } catch (error) {
+          showError('처리하지 못했어요', error);
+        }
+        return;
+      }
       try {
         const result = await AdminData.applyGroupReport(r.id, { name });
         dropInboxItem(item, card);
@@ -814,7 +861,10 @@ function renderGroupReportCard(item) {
     })
   );
 
-  const title = r.t === 'new' ? r.nm || '새 그룹 (이름 없음)' : group?.name || r.gnm || '(알 수 없는 그룹)';
+  const title =
+    r.t === 'new'
+      ? r.nm || '새 그룹 (이름 없음)'
+      : group?.name || r.gnm || (isOther ? '그룹 지정 없음' : '(알 수 없는 그룹)');
   card.append(
     h(
       'div',
@@ -829,10 +879,10 @@ function renderGroupReportCard(item) {
         h('span', { class: 'meta-row' }, h('span', { title: r.uid }, `${shortId(r.uid)} · ${relTime(r.at)}`))
       ),
       diff,
-      r.note ? h('div', { class: 'note' }, h('b', {}, '메모'), r.note) : null,
+      r.note && !isOther ? h('div', { class: 'note' }, h('b', {}, '메모'), r.note) : null,
       warnings.length ? h('ul', { class: 'warnings' }, warnings.map((w) => h('li', {}, icon('alert'), w))) : null
     ),
-    h('div', { class: 'inbox-actions' }, approve, reject)
+    h('div', { class: 'inbox-actions' }, approve, reject, extra)
   );
   return card;
 }
@@ -856,7 +906,7 @@ function renderDoneRow(item) {
     'div',
     { class: 'card done-row' },
     h('span', { class: `pill pill-${d.t}` }, GROUP_REPORT_TYPES[d.t] || d.t),
-    h('span', { class: `pill ${d.st === 'a' ? 'pill-done-a' : 'pill-done-r'}` }, d.st === 'a' ? '반영' : '거절'),
+    h('span', { class: `pill ${d.st === 'a' ? 'pill-done-a' : 'pill-done-r'}` }, d.st === 'a' ? (d.t === 'other' ? '처리 완료' : '반영') : '거절'),
     h('div', { class: 'inbox-body' }, h('b', {}, d.t === 'new' ? d.nm || '새 그룹' : group?.name || d.gnm || '-'), d.note ? h('span', { class: 'meta-row' }, d.note) : null),
     h('span', { class: 'meta-row' }, relTime(d.ht || d.at))
   );
@@ -1379,7 +1429,7 @@ function groupRow(g) {
 }
 
 // ---- 그룹 편집기 (옆 패널) ----
-function openGroupEditor(group) {
+function openGroupEditor(group, { presetIds = [] } = {}) {
   // 다른 화면에서 그룹 태그를 눌러도 그 화면에 머문 채 패널만 연다
   if (Drawer.isOpen && !Drawer.close()) return;
 
@@ -1387,6 +1437,15 @@ function openGroupEditor(group) {
   const original = { name: group?.name || '', ids: [...(group?.channelIds || [])] };
   const members = [...original.ids]; // 편집 중 멤버 순서 유지
   const added = new Set();
+  // 기타 제보에서 '새 그룹으로'를 누른 경우: 관련 채널을 미리 넣어 둔다
+  if (!group) {
+    for (const id of presetIds) {
+      if (!members.includes(id)) {
+        members.push(id);
+        added.add(id);
+      }
+    }
+  }
 
   const nameInput = h('input', { class: 'input', type: 'text', maxlength: '40', placeholder: '그룹 이름', value: original.name });
   const list = h('div', { class: 'member-list' });

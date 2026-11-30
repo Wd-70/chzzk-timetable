@@ -310,6 +310,12 @@ const AdminData = {
       .sort((a, b) => (b.at || 0) - (a.at || 0));
   },
 
+  /** 기타 제보: 그룹 변경 없이 '처리 완료'로만 표시 (관리자가 직접 정리한 뒤) */
+  async resolveGroupReport(reportId) {
+    await ensureAuthenticated();
+    await db.collection('groupReports').doc(reportId).update({ st: 'a', ht: Date.now() });
+  },
+
   async rejectGroupReport(reportId) {
     await ensureAuthenticated();
     await db.collection('groupReports').doc(reportId).update({ st: 'r', ht: Date.now() });

@@ -52,7 +52,7 @@ service cloud.firestore {
       allow create: if request.auth != null &&
                        request.resource.data.uid == request.auth.uid &&
                        request.resource.data.st == 'p' &&
-                       request.resource.data.t in ['new', 'add', 'remove', 'rename', 'gone'];
+                       request.resource.data.t in ['new', 'add', 'remove', 'rename', 'gone', 'other'];
       allow read: if isAdmin() ||
                      (request.auth != null && resource.data.uid == request.auth.uid);
       allow update, delete: if isAdmin();
