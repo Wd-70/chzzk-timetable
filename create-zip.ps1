@@ -34,6 +34,7 @@ $files = @(
     "channel-directory.js", "channel-search.js", "channel-search.css",
     "image-host.js",
     "platform.js", "utils.js", "image-fallback.js", "image-fallback.css",
+    "qrcode-generator.js",
     "firebase-config.js", "firebase-service.js",
     "privacy.html"
 )

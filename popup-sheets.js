@@ -669,3 +669,104 @@ async function createNewAccount() {
     showToast('계정 생성에 실패했어요: ' + error.message, { error: true });
   }
 }
+
+// ============================================================
+// 휴대폰에서 보기 (웹 버전 주소 QR) — 확장 전용
+// ============================================================
+
+const WEB_APP_ORIGIN = 'https://chzzk-timetable.pages.dev';
+let qrLibPromise = null;
+
+/** QR 라이브러리(qrcode-generator.js)는 이 시트를 처음 열 때만 불러온다 */
+function loadQrLib() {
+  if (typeof qrcode === 'function') return Promise.resolve();
+  if (!qrLibPromise) {
+    qrLibPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'qrcode-generator.js';
+      script.onload = resolve;
+      script.onerror = () => {
+        qrLibPromise = null;
+        reject(new Error('QR 코드를 만들지 못했어요.'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return qrLibPromise;
+}
+
+/** 텍스트 → QR 코드 SVG. 다크 모드에서도 잘 찍히도록 항상 흰 바탕에 검은 칸 */
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const count = qr.getModuleCount();
+  const quiet = 4; // 둘레 여백 (QR 규격 4칸)
+  const size = count + quiet * 2;
+  let d = '';
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (qr.isDark(r, c)) d += `M${c + quiet} ${r + quiet}h1v1h-1z`;
+    }
+  }
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  svg.setAttribute('class', 'qr-code');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', text);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  const bg = document.createElementNS(NS, 'rect');
+  bg.setAttribute('width', size);
+  bg.setAttribute('height', size);
+  bg.setAttribute('fill', '#fff');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', '#000');
+  svg.append(bg, path);
+  return svg;
+}
+
+async function openPhoneSheet({ channelId = null, channelName = '' } = {}) {
+  const url = channelId ? `${WEB_APP_ORIGIN}/${channelId}` : WEB_APP_ORIGIN;
+  let code;
+  try {
+    await loadQrLib();
+    code = qrSvg(url);
+  } catch (error) {
+    console.error('❌ QR 생성 실패:', error);
+    showToast('QR 코드를 만들지 못했어요.', { error: true });
+    return;
+  }
+
+  const copyBtn = h('button', { class: 'btn btn-ghost btn-sm' }, icon('clip'), '복사');
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('주소를 복사했어요.');
+    } catch (error) {
+      showToast('클립보드 복사에 실패했어요.', { error: true });
+    }
+  });
+
+  const caption = channelId
+    ? `휴대폰 카메라로 찍으면 ${channelName || '이 채널'} 시간표가 바로 열려요.`
+    : '휴대폰 카메라로 찍으면 치지직 시간표 웹 버전이 열려요.';
+
+  const body = h(
+    'div',
+    {},
+    h('div', { class: 'qr-wrap' }, code),
+    h('p', { class: 'qr-caption' }, caption),
+    h('div', { class: 'account-id' }, h('code', {}, url), copyBtn),
+    h(
+      'ul',
+      { class: 'notes' },
+      h('li', {}, '휴대폰 브라우저에서 "홈 화면에 추가"하면 앱처럼 쓸 수 있어요.'),
+      h('li', {}, '안드로이드에서는 다른 앱의 공유 메뉴로 시간표를 등록할 수도 있어요.'),
+      h('li', {}, '웹 버전은 계정과 최근 본 채널이 이 확장 프로그램과 따로예요.')
+    )
+  );
+  body.style.display = 'contents';
+  Sheet.open('휴대폰에서 보기', body);
+}

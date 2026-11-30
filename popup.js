@@ -89,6 +89,13 @@ function bindStaticListeners() {
     openAccountSheet();
   });
 
+  // 웹 버전 QR — 채널 화면이면 그 채널로 바로 가는 주소
+  document.getElementById('phoneLink').addEventListener('click', (e) => {
+    e.preventDefault();
+    const inChannel = currentChannelId && !document.getElementById('channelView').hidden;
+    openPhoneSheet(inChannel ? { channelId: currentChannelId, channelName: currentChannelName() } : {});
+  });
+
   document.getElementById('adminPageLink').addEventListener('click', (e) => {
     e.preventDefault();
     Platform.openAdmin();
@@ -246,6 +253,12 @@ function renderVodNote(vod) {
   }
 }
 
+/** 채널 머리에 표시 중인 이름 (아직 불러오는 중이면 빈 문자열) */
+function currentChannelName() {
+  const el = document.getElementById('channelName');
+  return el.dataset.loaded ? el.textContent : '';
+}
+
 function renderChannelHeader(info) {
   const avatar = document.getElementById('channelAvatar');
   const wrap = document.getElementById('channelAvatarWrap');
@@ -253,6 +266,7 @@ function renderChannelHeader(info) {
     avatar.removeAttribute('src');
     wrap.classList.remove('is-live');
     document.getElementById('channelName').textContent = '불러오는 중…';
+    delete document.getElementById('channelName').dataset.loaded;
     document.getElementById('channelSub').textContent = '';
     document.getElementById('liveBadge').hidden = true;
     return;
@@ -262,6 +276,7 @@ function renderChannelHeader(info) {
   Platform.setTitle(info.name);
   wrap.classList.toggle('is-live', !!info.isLive);
   document.getElementById('channelName').textContent = info.name || info.id;
+  document.getElementById('channelName').dataset.loaded = '1';
   document.getElementById('channelName').title = info.id;
   document.getElementById('liveBadge').hidden = !info.isLive;
   document.getElementById('channelSub').textContent = info.isLive ? '지금 방송 중' : '오프라인';

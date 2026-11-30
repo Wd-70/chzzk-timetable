@@ -33,7 +33,7 @@ Chrome 웹 스토어 개발자 대시보드에 올릴 파일과 입력할 내용
 
 | 항목 | 내용 |
 |---|---|
-| 개인정보처리방침 URL | <https://wd-70.github.io/chzzk-timetable/privacy.html> (1.2.0 — GitHub에 push해야 반영) |
+| 개인정보처리방침 URL | <https://wd-70.github.io/chzzk-timetable/privacy.html> (1.3.0 — GitHub에 push해야 반영) |
 | 데이터 사용 공개 | 그룹 제보(사용자가 쓴 설명)가 새로 생겼으니 "사용자 제작 콘텐츠"가 포함돼 있는지 확인 |
 | 권한 사유 | 필수 권한 변경 없음 — 기존 사유 그대로 |
 
