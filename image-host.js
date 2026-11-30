@@ -37,7 +37,7 @@ const IMAGE_HOST_ALLOW_ALL_STORAGE = "directUploadForAll";
  * 업로드에 쓸 API 키를 가져온다.
  *
  * 우선순위:
- *   1. 설정 페이지에서 직접 입력한 키 (chrome.storage.local)
+ *   1. 설정 페이지에서 직접 입력한 키 (AppStorage — 확장에서는 chrome.storage.local)
  *   2. `image-host-config.js`의 기본 키 (firebase-config.js와 같은 방식으로
  *      git 추적에서 제외된다)
  *
@@ -45,7 +45,7 @@ const IMAGE_HOST_ALLOW_ALL_STORAGE = "directUploadForAll";
  * 호출부는 그대로 둔다.
  */
 async function getImageHostApiKey() {
-  const stored = await chrome.storage.local.get(IMAGE_HOST_KEY_STORAGE);
+  const stored = await AppStorage.get(IMAGE_HOST_KEY_STORAGE);
   const override = (stored[IMAGE_HOST_KEY_STORAGE] || "").trim();
   if (override) return override;
 
@@ -81,7 +81,7 @@ function isImageHostSupported() {
 async function isDirectUploadAvailable(isAdminUser) {
   if (!isImageHostSupported()) return false;
   if (isAdminUser) return true;
-  const stored = await chrome.storage.local.get(IMAGE_HOST_ALLOW_ALL_STORAGE);
+  const stored = await AppStorage.get(IMAGE_HOST_ALLOW_ALL_STORAGE);
   return stored[IMAGE_HOST_ALLOW_ALL_STORAGE] === true;
 }
 

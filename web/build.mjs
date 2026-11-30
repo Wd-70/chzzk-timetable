@@ -1,0 +1,70 @@
+// 웹앱 빌드: 확장의 팝업 화면 · 공용 모듈 + web/src → web/dist
+//
+//   node web/build.mjs
+//
+// 확장 파일은 옮기지 않고 복사만 한다 (확장 manifest · HTML 경로를 그대로 두려고).
+// - platform.js는 웹판(web/src/platform.js)을 쓴다
+// - image-host-config.js는 예제 파일 → 직접 업로드(키 필요) 기능은 웹에서 자동으로 숨는다
+// - firebase-config.js는 git에 없는 로컬 파일 (Firebase 웹 설정 — 웹앱에서는 공개되는 값)
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const WEB = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(WEB, '..');
+const SRC = path.join(WEB, 'src');
+const DIST = path.join(WEB, 'dist');
+
+const SHARED = [
+  'popup.css', 'channel-search.css', 'image-fallback.css',
+  'firebase-config.js', 'utils.js', 'firebase-service.js',
+  'admin-config.js', 'image-host.js',
+  'channel-search.js', 'image-fallback.js', 'popup-sheets.js', 'popup.js',
+  'privacy.html',
+];
+
+function copy(from, to) {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(from, to);
+}
+
+fs.rmSync(DIST, { recursive: true, force: true });
+fs.mkdirSync(DIST, { recursive: true });
+
+for (const f of SHARED) {
+  const from = path.join(ROOT, f);
+  if (!fs.existsSync(from)) throw new Error(`없는 파일: ${f}`);
+  copy(from, path.join(DIST, f));
+}
+copy(path.join(ROOT, 'image-host-config.example.js'), path.join(DIST, 'image-host-config.js'));
+for (const f of fs.readdirSync(path.join(ROOT, 'firebase-sdk'))) {
+  copy(path.join(ROOT, 'firebase-sdk', f), path.join(DIST, 'firebase-sdk', f));
+}
+for (const f of ['icon16.png', 'icon48.png', 'icon128.png']) {
+  copy(path.join(ROOT, 'images', f), path.join(DIST, 'icons', f));
+}
+for (const f of fs.readdirSync(SRC)) copy(path.join(SRC, f), path.join(DIST, f));
+
+// index.html = popup.html + 웹 설정
+// 주소가 /live/… 처럼 깊어도 파일을 찾도록 상대 경로를 절대 경로로 바꾼다.
+// (<base href="/">는 SVG 아이콘의 <use href="#…">를 깨뜨려서 쓰지 않는다)
+let html = fs.readFileSync(path.join(ROOT, 'popup.html'), 'utf8');
+const swap = (from, to) => {
+  if (!html.includes(from)) throw new Error(`popup.html에서 못 찾음: ${from}`);
+  html = html.replace(from, to);
+};
+html = html.replace(/\b(src|href)="(?!https?:|\/|#|data:|mailto:)([^"]+)"/g, '$1="/$2"');
+swap('<meta charset="UTF-8" />', [
+  '<meta charset="UTF-8" />',
+  '    <meta name="description" content="치지직 스트리머의 주간 방송 시간표를 커뮤니티와 함께 공유하고 확인해요." />',
+  '    <meta name="theme-color" content="#0f1012" />',
+  '    <link rel="icon" href="/icons/icon48.png" />',
+  '    <link rel="apple-touch-icon" href="/icons/icon128.png" />',
+].join('\n'));
+swap('<link rel="stylesheet" href="/image-fallback.css" />', '<link rel="stylesheet" href="/image-fallback.css" />\n    <link rel="stylesheet" href="/web.css" />');
+swap('<body>', '<body class="is-web">');
+fs.writeFileSync(path.join(DIST, 'index.html'), html);
+
+const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);
+console.log(`web/dist 빌드 완료 — 파일 ${count(DIST)}개`);

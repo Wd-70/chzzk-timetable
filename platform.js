@@ -1,7 +1,8 @@
 // 실행 환경별 연결점 — 크롬 확장판.
 //
 // 공용 모듈(utils.js · firebase-service.js · channel-search.js)은 확장 API(chrome.*)나
-// 치지직 API 주소를 직접 쓰지 않고 이 두 가지만 쓴다.
+// 치지직 API 주소를 직접 쓰지 않고 chzzkApiUrl · AppStorage만 쓴다.
+// 팝업 화면(popup.js)은 웹앱에서도 그대로 돌기 때문에, 확장에만 있는 동작은 Platform을 거친다.
 // 모바일 웹앱(web/)은 같은 이름을 자기 환경에 맞게 정의한 platform.js를 대신 불러온다.
 //   - 웹앱: 저장소 = localStorage, 치지직 API = 같은 도메인의 중계 함수(/api/chzzk/…)
 //
@@ -17,4 +18,44 @@ const AppStorage = {
   get: (keys) => chrome.storage.local.get(keys),
   set: (items) => chrome.storage.local.set(items),
   remove: (keys) => chrome.storage.local.remove(keys),
+};
+
+/** 팝업 화면이 쓰는, 환경마다 다른 동작 */
+const Platform = {
+  kind: 'extension',
+
+  /** 팝업을 연 탭의 주소 (치지직 채널 · 다시보기면 그 채널로 연다) */
+  async currentPageUrl() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    return tab?.url || null;
+  },
+
+  openSettings() {
+    chrome.runtime.openOptionsPage();
+  },
+
+  openAdmin() {
+    chrome.tabs.create({ url: chrome.runtime.getURL('admin.html') });
+  },
+
+  /**
+   * 시간표 크게 보기. 치지직 탭이면 content.js의 openTimetable로 넘긴다
+   * (모달 + 조회수까지 한 번에). 다른 사이트이거나 실패하면 새 탭으로 연다.
+   */
+  async openTimetable(imageUrl, timetableId = null) {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.url?.startsWith('https://chzzk.naver.com/')) throw new Error('not-chzzk');
+      await chrome.tabs.sendMessage(tab.id, { action: 'openTimetable', imageUrl, timetableId });
+    } catch (error) {
+      window.open(imageUrl, '_blank');
+    }
+    window.close();
+  },
+
+  /** 화면이 바뀔 때 (웹앱은 주소를 맞춘다) — 확장 팝업은 할 일 없음 */
+  onRoute() {},
+
+  /** 채널 이름을 알게 됐을 때 (웹앱은 문서 제목을 바꾼다) */
+  setTitle() {},
 };

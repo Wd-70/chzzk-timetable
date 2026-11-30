@@ -29,3 +29,7 @@ Thumbs.db
 # 임시 파일
 *.tmp
 *.temp
+
+# 웹앱 빌드 결과물 / wrangler 로컬 상태
+web/dist/
+web/.wrangler/

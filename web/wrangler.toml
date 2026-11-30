@@ -1,0 +1,6 @@
+# Cloudflare Pages — 치지직 시간표 모바일 웹앱
+# 빌드: node web/build.mjs → web/dist
+# 배포: (web 폴더에서) npx wrangler pages deploy
+name = "chzzk-timetable"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-06-01"

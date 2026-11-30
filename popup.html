@@ -43,7 +43,7 @@
           <span class="brand-mark"><svg class="ic"><use href="#i-cal" /></svg></span>
           <span class="brand-name">치지직 시간표</span>
         </div>
-        <button id="openSettingsBtn" class="icon-btn" title="설정">
+        <button id="openSettingsBtn" class="icon-btn ext-only" title="설정">
           <svg class="ic"><use href="#i-gear" /></svg>
         </button>
       </header>
@@ -52,7 +52,8 @@
       <section id="pickerView" class="view" hidden>
         <div class="picker-hero">
           <h1>어떤 채널의 시간표를 볼까요?</h1>
-          <p>치지직 방송 페이지에서 열면 그 채널이 바로 열려요.</p>
+          <p class="ext-only">치지직 방송 페이지에서 열면 그 채널이 바로 열려요.</p>
+          <p class="web-only" hidden>채널 이름을 검색하거나 치지직 주소를 붙여 넣어 보세요.</p>
         </div>
 
         <form id="pickerSearch" class="search-row" autocomplete="off">
@@ -69,7 +70,8 @@
           </div>
           <div id="recentGrid" class="channel-grid"></div>
           <p id="recentEmpty" class="muted-box" hidden>
-            아직 본 채널이 없어요. 치지직에서 팝업을 열거나 라이브 화면의 시간표 버튼을 누르면 여기에 쌓여요.
+            <span class="ext-only">아직 본 채널이 없어요. 치지직에서 팝업을 열거나 라이브 화면의 시간표 버튼을 누르면 여기에 쌓여요.</span>
+            <span class="web-only" hidden>아직 본 채널이 없어요. 채널을 열면 여기에 쌓이고, ☆를 눌러 고정할 수 있어요.</span>
           </p>
         </div>
 
@@ -142,7 +144,7 @@
         <!-- 시간표 -->
         <div id="timetableView" class="card timetable-card" hidden>
           <button id="mainTimetableBtn" class="timetable-image-btn" title="크게 보기">
-            <img id="mainTimetable" class="timetable-image" alt="시간표" />
+            <img id="mainTimetable" class="timetable-image" alt="시간표" referrerpolicy="no-referrer" />
             <span class="expand-hint"><svg class="ic"><use href="#i-expand" /></svg></span>
           </button>
           <div class="timetable-actions">
@@ -221,18 +223,20 @@
 
       <!-- 푸터 -->
       <footer class="footer">
-        <label class="switch-row" for="injectToggle">
+        <label class="switch-row ext-only" for="injectToggle">
           <span>라이브 화면에 시간표 버튼 표시</span>
           <span class="switch"><input type="checkbox" id="injectToggle" /><span class="switch-track"></span></span>
         </label>
         <nav class="footer-links">
           <a href="#" id="backupCodeLink">내 계정</a>
-          <span class="dot">·</span>
-          <a href="#" id="footerSettingsLink">설정</a>
-          <span id="adminLinkSeparator" class="dot" hidden>·</span>
-          <a href="#" id="adminPageLink" hidden>관리자</a>
+          <span class="dot ext-only">·</span>
+          <a href="#" id="footerSettingsLink" class="ext-only">설정</a>
+          <span id="adminLinkSeparator" class="dot ext-only" hidden>·</span>
+          <a href="#" id="adminPageLink" class="ext-only" hidden>관리자</a>
           <span class="dot">·</span>
           <a href="https://buymeacoffee.com/wd70" target="_blank" rel="noopener">☕ 후원하기</a>
+          <span class="dot web-only" hidden>·</span>
+          <a href="privacy.html" class="web-only" target="_blank" rel="noopener" hidden>개인정보처리방침</a>
         </nav>
         <p class="made-by">Made by Wd-70</p>
       </footer>

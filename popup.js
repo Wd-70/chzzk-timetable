@@ -45,12 +45,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('adminPageLink').hidden = !isAdminUser;
     document.getElementById('adminLinkSeparator').hidden = !isAdminUser;
 
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    let channelId = tab?.url ? extractChannelId(tab.url) : null;
+    // 확장: 팝업을 연 탭 주소 / 웹앱: 페이지 주소(/채널ID, /live/…, /video/…)
+    const pageUrl = await Platform.currentPageUrl();
+    let channelId = pageUrl ? extractChannelId(pageUrl) : null;
 
     // 다시보기 페이지면 영상의 채널로 연다
     let vod = null;
-    const videoNo = !channelId && tab?.url ? extractVideoNo(tab.url) : null;
+    const videoNo = !channelId && pageUrl ? extractVideoNo(pageUrl) : null;
     if (videoNo) {
       vod = await getVideoChannel(videoNo);
       channelId = vod?.channelId || null;
@@ -78,7 +79,7 @@ function bindStaticListeners() {
 
   const openSettings = (e) => {
     e?.preventDefault();
-    chrome.runtime.openOptionsPage();
+    Platform.openSettings();
   };
   document.getElementById('openSettingsBtn').addEventListener('click', openSettings);
   document.getElementById('footerSettingsLink').addEventListener('click', openSettings);
@@ -90,16 +91,16 @@ function bindStaticListeners() {
 
   document.getElementById('adminPageLink').addEventListener('click', (e) => {
     e.preventDefault();
-    chrome.tabs.create({ url: chrome.runtime.getURL('admin.html') });
+    Platform.openAdmin();
   });
 
   // 라이브 페이지 시간표 버튼 표시 토글 (저장값이 없으면 기본 ON)
   const injectToggle = document.getElementById('injectToggle');
-  chrome.storage.local.get('injectButtonEnabled').then((res) => {
+  AppStorage.get('injectButtonEnabled').then((res) => {
     injectToggle.checked = res.injectButtonEnabled !== false;
   });
   injectToggle.addEventListener('change', () => {
-    chrome.storage.local.set({ injectButtonEnabled: injectToggle.checked });
+    AppStorage.set({ injectButtonEnabled: injectToggle.checked });
   });
 
   // 채널 선택 화면
@@ -178,6 +179,7 @@ async function openChannel(channelId, { keepWeek = false, vod = null } = {}) {
   currentChannelId = channelId;
   if (!keepWeek) selectedWeek = currentWeek;
 
+  Platform.onRoute({ view: 'channel', channelId });
   setView('channel');
   renderChannelHeader(null);
   renderVodNote(vod);
@@ -256,6 +258,7 @@ function renderChannelHeader(info) {
   }
   if (info.imageUrl) avatar.src = info.imageUrl;
   else avatar.removeAttribute('src');
+  Platform.setTitle(info.name);
   wrap.classList.toggle('is-live', !!info.isLive);
   document.getElementById('channelName').textContent = info.name || info.id;
   document.getElementById('channelName').title = info.id;
@@ -268,6 +271,8 @@ function renderChannelHeader(info) {
 // ============================================================
 
 async function showPicker() {
+  Platform.onRoute({ view: 'picker' });
+  Platform.setTitle(null);
   setView('picker');
   document.getElementById('pickerInputError').hidden = true;
   await Promise.all([renderRecentChannels(), renderPickerGroups()]);
@@ -335,7 +340,7 @@ async function onPickerSearch(e) {
 }
 
 async function getRecentState() {
-  const res = await chrome.storage.local.get([RECENT_KEY, PINNED_KEY]);
+  const res = await AppStorage.get([RECENT_KEY, PINNED_KEY]);
   return {
     recent: Array.isArray(res[RECENT_KEY]) ? res[RECENT_KEY] : [],
     pinned: Array.isArray(res[PINNED_KEY]) ? res[PINNED_KEY] : [],
@@ -350,7 +355,7 @@ async function recordRecentChannel(info) {
     { id: info.id, name: info.name || info.id, img: info.imageUrl || null, at: Date.now() },
     ...recent.filter((c) => c.id !== info.id),
   ].slice(0, RECENT_MAX * 2); // 고정 채널이 목록에서 밀려나지 않도록 여유 있게 보관
-  await chrome.storage.local.set({ [RECENT_KEY]: next });
+  await AppStorage.set({ [RECENT_KEY]: next });
 }
 
 async function togglePinned(channelId) {
@@ -358,7 +363,7 @@ async function togglePinned(channelId) {
   const next = pinned.includes(channelId)
     ? pinned.filter((id) => id !== channelId)
     : [channelId, ...pinned];
-  await chrome.storage.local.set({ [PINNED_KEY]: next });
+  await AppStorage.set({ [PINNED_KEY]: next });
   await renderRecentChannels();
 }
 
@@ -447,7 +452,7 @@ async function fillRecentChannelInfo(channelId, info) {
   const next = recent.map((c) =>
     c.id === channelId ? { ...c, name: info.name, img: info.imageUrl || c.img || null } : c
   );
-  await chrome.storage.local.set({ [RECENT_KEY]: next });
+  await AppStorage.set({ [RECENT_KEY]: next });
 }
 
 function getGroups() {
@@ -483,7 +488,7 @@ function groupMemberKey(group) {
 
 /** @returns {Promise<Map<groupId, number>>} 그룹별 단계 (TIER_*) */
 async function getGroupTimetableStatus(groups) {
-  const stored = (await chrome.storage.local.get(GROUP_STATUS_KEY))[GROUP_STATUS_KEY] || {};
+  const stored = (await AppStorage.get(GROUP_STATUS_KEY))[GROUP_STATUS_KEY] || {};
   const now = Date.now();
   const ws = currentWeek.startCompact;
   const result = new Map();
@@ -521,19 +526,19 @@ async function getGroupTimetableStatus(groups) {
     })
   );
 
-  await chrome.storage.local.set({ [GROUP_STATUS_KEY]: next });
+  await AppStorage.set({ [GROUP_STATUS_KEY]: next });
   return result;
 }
 
 /** 시간표를 등록하면 그 채널이 속한 그룹의 캐시를 지운다 */
 async function invalidateGroupStatusFor(channelId) {
-  const stored = (await chrome.storage.local.get(GROUP_STATUS_KEY))[GROUP_STATUS_KEY];
+  const stored = (await AppStorage.get(GROUP_STATUS_KEY))[GROUP_STATUS_KEY];
   if (!stored) return;
   const groups = await getGroups();
   for (const g of groups) {
     if ((g.channelIds || []).includes(channelId)) delete stored[g.id];
   }
-  await chrome.storage.local.set({ [GROUP_STATUS_KEY]: stored });
+  await AppStorage.set({ [GROUP_STATUS_KEY]: stored });
 }
 
 /** 단계 높은 그룹 먼저, 같은 단계는 이름순 */
@@ -929,7 +934,7 @@ function renderThumbnails() {
           },
           ondblclick: () => openImageModal(t.imageUrl, t.id),
         },
-        guardTimetableImage(h('img', { src: t.imageUrl, alt: '' }), { mode: 'icon' }),
+        guardTimetableImage(h('img', { src: t.imageUrl, alt: '', referrerpolicy: 'no-referrer' }), { mode: 'icon' }),
         h('span', { class: 'thumb-score' }, score >= 0 ? `+${score}` : String(score))
       );
     })
@@ -1216,18 +1221,9 @@ function formatFileSize(bytes) {
 // 이미지 크게 보기
 // ============================================================
 
-// 치지직 탭이면 content.js의 openTimetable로 위임 (모달 + 조회수까지 한 번에).
-// 다른 사이트이거나 실패하면 새 탭으로 연다.
-async function openImageModal(imageUrl, timetableId = null) {
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.url?.startsWith('https://chzzk.naver.com/')) throw new Error('not-chzzk');
-    await chrome.tabs.sendMessage(tab.id, { action: 'openTimetable', imageUrl, timetableId });
-    window.close();
-  } catch (error) {
-    window.open(imageUrl, '_blank');
-    window.close();
-  }
+// 확장: 치지직 탭의 전체화면 모달 / 웹앱: 전체화면 뷰어 (Platform.openTimetable)
+function openImageModal(imageUrl, timetableId = null) {
+  return Platform.openTimetable(imageUrl, timetableId);
 }
 
 console.log('✅ Popup script loaded');
