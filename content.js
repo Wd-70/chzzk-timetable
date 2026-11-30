@@ -87,6 +87,41 @@ function isSunday() {
 }
 
 /**
+ * 시간표 이미지를 불러오지 못했을 때 모달에 보여줄 안내 카드
+ */
+function createImageFallback(imageUrl) {
+  const box = document.createElement('div');
+  box.className = 'chzzk-modal-fallback';
+  // 고정 아이콘 (사용자 데이터 없음)
+  box.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M2 2l20 20"/><path d="M10.41 10.41a2 2 0 1 1-2.83-2.83"/><path d="M13.5 13.5 6 21"/><path d="M18 12l3 3"/>' +
+    '<path d="M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.05-.22 1.41-.59"/><path d="M21 15V5a2 2 0 0 0-2-2H9"/></svg>';
+
+  const title = document.createElement('strong');
+  title.textContent = '시간표 이미지를 불러올 수 없어요';
+  const desc = document.createElement('p');
+  desc.textContent = '원본이 지워졌거나 주소가 바뀌었을 수 있어요. 확장 프로그램 팝업에서 다른 시간표를 확인하거나 신고해 주세요.';
+  box.append(title, desc);
+
+  let host = '';
+  try {
+    host = new URL(imageUrl).hostname;
+  } catch {
+    // 잘못된 주소
+  }
+  if (host) {
+    const link = document.createElement('a');
+    link.href = imageUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = `${host}에서 직접 열기`;
+    box.appendChild(link);
+  }
+  return box;
+}
+
+/**
  * 이미지 모달 생성 및 표시
  */
 function showImageModal(imageUrl) {
@@ -111,9 +146,17 @@ function showImageModal(imageUrl) {
     </div>
     <div class="chzzk-modal-content">
       <button class="chzzk-modal-close">&times;</button>
-      <img src="${imageUrl}" alt="시간표 확대" class="chzzk-modal-image">
     </div>
   `;
+
+  // 이미지 주소는 Firestore에서 온 값이라 HTML 문자열에 넣지 않고 속성으로만 넣는다
+  const content = modal.querySelector('.chzzk-modal-content');
+  const image = document.createElement('img');
+  image.className = 'chzzk-modal-image';
+  image.alt = '시간표 확대';
+  image.addEventListener('error', () => image.replaceWith(createImageFallback(imageUrl)), { once: true });
+  image.src = imageUrl;
+  content.appendChild(image);
 
   document.body.appendChild(modal);
 

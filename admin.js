@@ -531,7 +531,7 @@ function thumbButton(timetable) {
   return h(
     'button',
     { class: 'thumb-btn', title: '상세 보기', onclick: () => openTimetableDetail(timetable) },
-    h('img', { src: timetable.imageUrl, alt: '', loading: 'lazy' })
+    guardTimetableImage(h('img', { src: timetable.imageUrl, alt: '', loading: 'lazy' }))
   );
 }
 
@@ -820,7 +820,7 @@ function renderDoneRow(item) {
     return h(
       'div',
       { class: 'card done-row' },
-      t ? h('img', { class: 'done-thumb', src: t.imageUrl, alt: '', loading: 'lazy' }) : h('span', { class: 'done-thumb' }),
+      h('span', { class: 'done-thumb' }, t ? guardTimetableImage(h('img', { src: t.imageUrl, alt: '', loading: 'lazy' }), { mode: 'icon' }) : null),
       h('span', { class: `pill ${d.status === 'a' ? 'pill-done-a' : 'pill-done-r'}` }, d.status === 'a' ? '신고 수락' : '신고 기각'),
       h('div', { class: 'inbox-body' }, t ? channelEl(t.channelId, { size: 'sm' }) : h('span', { class: 'muted' }, '삭제된 시간표'), h('span', { class: 'meta-row' }, d.reason || '사유 없음')),
       h('span', { class: 'meta-row' }, relTime(d.reportedAt))
@@ -990,7 +990,7 @@ function ttCard(t) {
     h(
       'div',
       { class: 'tt-thumb' },
-      h('img', { src: t.imageUrl, alt: '', loading: 'lazy' }),
+      guardTimetableImage(h('img', { src: t.imageUrl, alt: '', loading: 'lazy' })),
       h('span', { class: `tt-week ${isCurrent ? 'current' : ''}`.trim() }, isCurrent ? `이번 주 · ${weekLabel(t.weekStartCompact, t.weekEndCompact)}` : weekLabel(t.weekStartCompact, t.weekEndCompact)),
       check
     ),
@@ -1177,7 +1177,10 @@ function openTimetableDetail(t) {
     }
   });
 
-  const img = h('img', { class: 'detail-image', src: t.imageUrl, alt: '시간표', onclick: () => openLightbox(t.imageUrl) });
+  const img = guardTimetableImage(
+    h('img', { class: 'detail-image', src: t.imageUrl, alt: '시간표', onclick: () => openLightbox(t.imageUrl) }),
+    { mode: 'block', detail: (url) => `${imageHostOf(url) || '잘못된 주소'} · 아래에서 이미지 주소를 고칠 수 있어요` }
+  );
   const copyUid = h('button', { class: 'btn btn-quiet btn-sm', onclick: async () => {
     await navigator.clipboard.writeText(t.uploadedBy || '');
     toast('업로더 ID를 복사했어요.');
@@ -1186,7 +1189,7 @@ function openTimetableDetail(t) {
   const body = h(
     'div',
     { style: 'display: contents' },
-    img,
+    h('div', { class: 'detail-image-wrap' }, img),
     h(
       'div',
       {},

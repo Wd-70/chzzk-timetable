@@ -62,6 +62,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 /** 화면 전환과 무관하게 한 번만 거는 리스너 */
 function bindStaticListeners() {
+  guardTimetableImage(document.getElementById('mainTimetable'), {
+    mode: 'block',
+    detail: () => '원본이 지워졌거나 주소가 바뀌었을 수 있어요. 잘못된 시간표라면 신고해 주세요.',
+  });
+
   const openSettings = (e) => {
     e?.preventDefault();
     chrome.runtime.openOptionsPage();
@@ -740,7 +745,7 @@ function renderThumbnails() {
           },
           ondblclick: () => openImageModal(t.imageUrl, t.id),
         },
-        h('img', { src: t.imageUrl, alt: '' }),
+        guardTimetableImage(h('img', { src: t.imageUrl, alt: '' }), { mode: 'icon' }),
         h('span', { class: 'thumb-score' }, score >= 0 ? `+${score}` : String(score))
       );
     })

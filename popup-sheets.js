@@ -171,7 +171,7 @@ function openTimetableReportSheet(timetable) {
     h(
       'div',
       { class: 'sheet-context' },
-      h('img', { src: timetable.imageUrl, alt: '' }),
+      h('span', { class: 'ctx-thumb' }, guardTimetableImage(h('img', { src: timetable.imageUrl, alt: '' }), { mode: 'icon' })),
       h('span', {}, '이 시간표에 문제가 있나요? 관리자가 확인한 뒤 숨기거나 삭제해요.')
     ),
     optionList('reportReason', TIMETABLE_REPORT_REASONS, (value) => {
