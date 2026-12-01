@@ -1048,142 +1048,321 @@ function openBookmarkletSheet() {
 }
 
 // ============================================================
-// 시간표 전체화면 뷰어
-// - 처음엔 화면 안에 다 보이게, 두 번 탭하면 화면을 꽉 채우는 크기로 (탭한 곳을 중심으로)
-//   가로로 긴 이미지는 높이에, 세로로 긴 이미지는 너비에 맞춰 남는 쪽 없이 채우고, 끌어서 옮겨 본다
-// - 옮겨 보기는 브라우저 스크롤 그대로 (관성 스크롤 · 핀치 줌은 브라우저 기본 동작)
+// 시간표 전체화면 뷰어 (사진 앱처럼)
+// - 처음엔 화면 안에 다 보이게. 두 번 탭하면 화면을 남김없이 채우는 크기로 (탭한 곳 중심)
+//   가로로 긴 이미지는 높이에, 세로로 긴 이미지는 너비에 맞는다. 다시 두 번 탭하면 전체 보기
+// - 한 손가락으로 끌어서 옮기기(놓으면 관성), 두 손가락으로 벌려 더 크게 · 오므려 작게 (채우는 크기의 4배까지)
+// - 확대 · 이동은 뷰어가 직접 한다 (touch-action: none). 브라우저 확대는 고정된 화면 위에서
+//   닿지 않는 곳이 생기고 스크롤과 엉킨다
+// - PC: 마우스로 끌기, 휠로 확대 · 축소, 더블클릭
 // - 뒤로 가기로 닫힌다
 // ============================================================
 
 const WebViewer = (() => {
+  const MAX_ZOOM = 4; // 화면을 채우는 크기의 몇 배까지
+  const SIDE = 8; // 전체 보기일 때 좌우 여백
   let root = null;
+  let stage = null;
   let img = null;
+  let hint = null;
   let open = false;
+
+  // 지금 배율과 위치 (이미지 왼쪽 위가 화면의 tx, ty)
+  let s = 1;
+  let tx = 0;
+  let ty = 0;
+  let W = 0;
+  let H = 0;
+  let NW = 0;
+  let NH = 0;
+
+  const pointers = new Map(); // pointerId → { x, y }
+  let gesture = null;
+  let lastTap = null;
+  let tapTimer = 0;
+  let flingRaf = 0;
+
+  const ready = () => NW > 0 && W > 0;
+  const fitScale = () => Math.min((W - SIDE * 2) / NW, H / NH);
+  const fillScale = () => Math.max(W / NW, H / NH);
+  const maxScale = () => Math.max(fillScale() * MAX_ZOOM, fitScale() * 2);
+  const isZoomed = () => ready() && s > fitScale() * 1.02;
 
   function build() {
     root = document.createElement('div');
     root.className = 'web-viewer';
     root.hidden = true;
     root.innerHTML = `
-      <div class="wv-stage"><img class="wv-img" alt="시간표" referrerpolicy="no-referrer" /></div>
+      <div class="wv-stage"><img class="wv-img" alt="시간표" referrerpolicy="no-referrer" draggable="false" /></div>
       <div class="wv-bar">
         <span class="wv-hint"></span>
         <a class="wv-btn wv-orig" target="_blank" rel="noopener noreferrer">원본</a>
         <button class="wv-btn wv-close" type="button" aria-label="닫기"><svg class="ic"><use href="#i-x" /></svg></button>
       </div>`;
     document.body.appendChild(root);
+    stage = root.querySelector('.wv-stage');
     img = root.querySelector('.wv-img');
+    hint = root.querySelector('.wv-hint');
     root.querySelector('.wv-close').addEventListener('click', close);
-    root.querySelector('.wv-stage').addEventListener('click', (e) => {
-      if (e.target === e.currentTarget) close(); // 이미지 바깥 탭
-    });
-    // 두 번 탭은 click 두 번으로 직접 잰다 — 확대해서 스크롤되는 상태에선 브라우저가 dblclick을 안 보낼 때가 있다
-    let lastTap = null;
-    let toggledAt = -Infinity;
-    const toggle = (e) => {
-      toggledAt = e.timeStamp;
-      setZoomed(!zoomed, e);
-    };
-    img.addEventListener('click', (e) => {
-      if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
-        lastTap = null;
-        toggle(e);
-      } else {
-        lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
-      }
-    });
-    // 브라우저가 dblclick을 보내 줬는데 위에서 못 잡았을 때만 (같은 두 번 탭으로 두 번 바뀌지 않게)
-    img.addEventListener('dblclick', (e) => {
-      if (e.timeStamp - toggledAt > 500) toggle(e);
-    });
+
+    img.addEventListener('load', onLoad);
+    stage.addEventListener('pointerdown', onDown);
+    stage.addEventListener('pointermove', onMove);
+    stage.addEventListener('pointerup', onUp);
+    stage.addEventListener('pointercancel', onUp);
+    stage.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('resize', () => {
-      if (open && zoomed) layoutZoomed();
+      if (!open || !ready()) return;
+      const zoomed = isZoomed();
+      measure();
+      if (!zoomed) s = fitScale();
+      clamp();
+      render(false);
     });
-    bindMouseDrag(root.querySelector('.wv-stage'));
     if (typeof guardTimetableImage === 'function') {
       guardTimetableImage(img, { mode: 'block', detail: () => '원본이 지워졌거나 주소가 바뀌었을 수 있어요.' });
     }
   }
 
-  let zoomed = false;
-
-  /** 화면을 남김없이 채우는 배율 (가로로 긴 이미지는 높이, 세로로 긴 이미지는 너비에 맞는다) */
-  function fillScale(stage) {
-    return Math.max(stage.clientWidth / img.naturalWidth, stage.clientHeight / img.naturalHeight);
+  function measure() {
+    W = stage.clientWidth;
+    H = stage.clientHeight;
+    NW = img.naturalWidth;
+    NH = img.naturalHeight;
   }
 
-  function layoutZoomed() {
-    const s = fillScale(root.querySelector('.wv-stage'));
-    img.style.width = `${Math.round(img.naturalWidth * s)}px`;
-    img.style.height = `${Math.round(img.naturalHeight * s)}px`;
+  /** 화면보다 작은 쪽은 가운데, 큰 쪽은 가장자리에 빈틈이 생기지 않게 */
+  function clampAxis(t, len, view) {
+    if (len <= view) return (view - len) / 2;
+    return Math.min(0, Math.max(view - len, t));
   }
 
-  /** e: 두 번 탭한 위치 — 확대한 뒤에도 그 자리가 손가락 아래에 오게 스크롤한다 */
-  function setZoomed(on, e = null) {
-    const stage = root.querySelector('.wv-stage');
-    if (on && !img.naturalWidth) return; // 아직 못 불러왔거나 깨진 이미지
-    let fx = 0.5;
-    let fy = 0.5;
-    let px = stage.clientWidth / 2;
-    let py = stage.clientHeight / 2;
-    if (on && e) {
-      const r = img.getBoundingClientRect();
-      const sr = stage.getBoundingClientRect();
-      fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-      fy = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
-      px = e.clientX - sr.left;
-      py = e.clientY - sr.top;
-    }
-    zoomed = on;
-    root.classList.toggle('is-zoomed', on);
-    root.querySelector('.wv-hint').textContent = on ? '끌어서 옮겨 보기 · 두 번 탭하면 전체' : '두 번 탭해서 크게';
-    if (on) {
-      layoutZoomed();
-      stage.scrollLeft = fx * img.offsetWidth - px;
-      stage.scrollTop = fy * img.offsetHeight - py;
-    } else {
-      img.style.width = '';
-      img.style.height = '';
-      stage.scrollLeft = 0;
-      stage.scrollTop = 0;
-    }
+  function clamp() {
+    s = Math.min(maxScale(), Math.max(fitScale(), s));
+    tx = clampAxis(tx, NW * s, W);
+    ty = clampAxis(ty, NH * s, H);
   }
 
-  /** PC 웹: 마우스로 끌어서 옮기기 (터치는 브라우저 스크롤이 맡는다) */
-  function bindMouseDrag(stage) {
-    let drag = null;
-    stage.addEventListener('pointerdown', (e) => {
-      if (!zoomed || e.pointerType !== 'mouse' || e.button !== 0) return;
-      drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop };
-      stage.setPointerCapture(e.pointerId);
-      stage.classList.add('is-dragging');
-      e.preventDefault();
-    });
-    stage.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      stage.scrollLeft = drag.left - (e.clientX - drag.x);
-      stage.scrollTop = drag.top - (e.clientY - drag.y);
-    });
-    const end = () => {
-      drag = null;
-      stage.classList.remove('is-dragging');
+  /** 크기는 width/height로 (transform scale은 확대했을 때 흐려질 수 있다), 위치는 translate로 */
+  function render(animate) {
+    img.classList.toggle('is-animating', !!animate);
+    img.style.width = `${NW * s}px`;
+    img.style.height = `${NH * s}px`;
+    img.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+    const zoomed = isZoomed();
+    root.classList.toggle('is-zoomed', zoomed);
+    hint.textContent = zoomed ? '끌어서 옮겨 보기 · 두 번 탭하면 전체' : '두 번 탭하거나 벌려서 크게';
+  }
+
+  /** (cx, cy) 화면 자리에 있는 이미지 지점을 그 자리에 둔 채 배율을 바꾼다 */
+  function zoomAt(next, cx, cy, animate) {
+    const px = (cx - tx) / s;
+    const py = (cy - ty) / s;
+    s = Math.min(maxScale(), Math.max(fitScale(), next));
+    tx = cx - px * s;
+    ty = cy - py * s;
+    clamp();
+    render(animate);
+  }
+
+  function toFit(animate) {
+    s = fitScale();
+    clamp();
+    render(animate);
+  }
+
+  function onLoad() {
+    if (!open) return;
+    measure();
+    toFit(false);
+    img.classList.add('is-ready');
+  }
+
+  const local = (e) => {
+    const r = stage.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+
+  function stopFling() {
+    cancelAnimationFrame(flingRaf);
+    flingRaf = 0;
+  }
+
+  function startPinch() {
+    const [a, b] = [...pointers.values()];
+    gesture = {
+      kind: 'pinch',
+      d0: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      mx: (a.x + b.x) / 2,
+      my: (a.y + b.y) / 2,
+      s0: s,
+      tx0: tx,
+      ty0: ty,
     };
-    stage.addEventListener('pointerup', end);
-    stage.addEventListener('pointercancel', end);
+  }
+
+  function startPan(p, time) {
+    gesture = { kind: 'pan', x: p.x, y: p.y, tx0: tx, ty0: ty, t0: time, moved: 0, samples: [{ x: p.x, y: p.y, t: time }] };
+  }
+
+  function onDown(e) {
+    if (!ready() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    stopFling();
+    try {
+      stage.setPointerCapture(e.pointerId);
+    } catch {
+      // 이미 끝난 포인터
+    }
+    pointers.set(e.pointerId, local(e));
+    if (pointers.size === 1) startPan(local(e), e.timeStamp);
+    else if (pointers.size === 2) startPinch();
+  }
+
+  function onMove(e) {
+    if (!pointers.has(e.pointerId) || !gesture) return;
+    const p = local(e);
+    pointers.set(e.pointerId, p);
+    if (gesture.kind === 'pinch' && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const g = gesture;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      // 손가락 사이 지점이 이미지의 같은 곳을 잡고 따라오게 (조금은 전체 크기보다 작게 오므려진다 → 놓으면 돌아간다)
+      const px = (g.mx - g.tx0) / g.s0;
+      const py = (g.my - g.ty0) / g.s0;
+      s = Math.min(maxScale() * 1.15, Math.max(fitScale() * 0.75, (g.s0 * d) / g.d0));
+      tx = mx - px * s;
+      ty = my - py * s;
+      render(false);
+    } else if (gesture.kind === 'pan') {
+      const g = gesture;
+      g.moved = Math.max(g.moved, Math.hypot(p.x - g.x, p.y - g.y));
+      tx = g.tx0 + (p.x - g.x);
+      ty = g.ty0 + (p.y - g.y);
+      tx = clampAxis(tx, NW * s, W);
+      ty = clampAxis(ty, NH * s, H);
+      g.samples.push({ x: p.x, y: p.y, t: e.timeStamp });
+      if (g.samples.length > 5) g.samples.shift();
+      render(false);
+    }
+  }
+
+  function onUp(e) {
+    if (!pointers.has(e.pointerId)) return;
+    const p = local(e);
+    pointers.delete(e.pointerId);
+    const g = gesture;
+    if (!g) return;
+    if (g.kind === 'pinch') {
+      if (pointers.size === 1) {
+        // 한 손가락만 남았다 → 그 손가락으로 이어서 옮기기 (탭으로 치지 않는다)
+        startPan([...pointers.values()][0], e.timeStamp);
+        gesture.moved = Infinity;
+      } else if (pointers.size === 0) {
+        gesture = null;
+        clamp();
+        render(true);
+      }
+      return;
+    }
+    if (pointers.size > 0) return;
+    gesture = null;
+    // 오므려서 전체 크기보다 작아졌으면(또는 너무 커졌으면) 손을 떼는 대로 돌아간다
+    if (s < fitScale() || s > maxScale()) {
+      clamp();
+      render(true);
+      return;
+    }
+    if (e.type === 'pointercancel') return;
+    if (g.moved < 10 && e.timeStamp - g.t0 < 350) onTap(p, e.timeStamp);
+    else fling(g.samples, e.timeStamp);
+  }
+
+  function onTap(p, time) {
+    if (lastTap && time - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 40) {
+      clearTimeout(tapTimer);
+      lastTap = null;
+      if (isZoomed()) toFit(true);
+      else {
+        // 화면과 비율이 거의 같은 이미지는 채워도 그대로라 두 배로
+        const target = fillScale() > fitScale() * 1.15 ? fillScale() : fitScale() * 2;
+        zoomAt(target, p.x, p.y, true);
+      }
+      return;
+    }
+    lastTap = { x: p.x, y: p.y, t: time };
+    // 전체 보기에서 이미지 바깥을 한 번 탭하면 닫는다 (두 번 탭일 수 있어 잠깐 기다린다)
+    const outside = p.x < tx || p.x > tx + NW * s || p.y < ty || p.y > ty + NH * s;
+    if (outside && !isZoomed()) {
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => {
+        if (lastTap && lastTap.t === time) close();
+      }, 330);
+    }
+  }
+
+  /** 놓을 때 속도로 조금 더 미끄러진다 */
+  function fling(samples, time) {
+    const first = samples.find((q) => time - q.t < 100) || samples[0];
+    const last = samples[samples.length - 1];
+    const dt = Math.max(16, last.t - first.t);
+    let vx = (last.x - first.x) / dt;
+    let vy = (last.y - first.y) / dt;
+    if (Math.hypot(vx, vy) < 0.15 || time - last.t > 80) return;
+    let prev = performance.now();
+    const step = (now) => {
+      const d = Math.min(48, now - prev);
+      prev = now;
+      const ox = tx;
+      const oy = ty;
+      tx = clampAxis(tx + vx * d, NW * s, W);
+      ty = clampAxis(ty + vy * d, NH * s, H);
+      if (tx === ox) vx = 0;
+      if (ty === oy) vy = 0;
+      render(false);
+      const k = Math.pow(0.94, d / 16);
+      vx *= k;
+      vy *= k;
+      flingRaf = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0;
+    };
+    flingRaf = requestAnimationFrame(step);
+  }
+
+  function onWheel(e) {
+    if (!ready()) return;
+    e.preventDefault();
+    stopFling();
+    const p = local(e);
+    zoomAt(s * Math.exp(-e.deltaY * 0.0015), p.x, p.y, false);
   }
 
   function show(imageUrl) {
     if (!root) build();
-    setZoomed(false);
-    img.src = imageUrl;
+    stopFling();
+    pointers.clear();
+    gesture = null;
+    lastTap = null;
+    NW = 0;
+    img.classList.remove('is-ready', 'is-animating');
+    img.removeAttribute('style');
+    root.classList.remove('is-zoomed');
+    hint.textContent = '';
     root.querySelector('.wv-orig').href = imageUrl;
     root.hidden = false;
     document.documentElement.classList.add('wv-lock');
     open = true;
+    if (img.getAttribute('src') === imageUrl && img.complete && img.naturalWidth) onLoad(); // 같은 이미지를 다시 열었다 (load가 다시 오지 않는다)
+    else img.src = imageUrl;
   }
 
   function hide() {
     if (!root) return;
+    stopFling();
+    clearTimeout(tapTimer);
+    pointers.clear();
+    gesture = null;
     root.hidden = true;
     document.documentElement.classList.remove('wv-lock');
     open = false;
