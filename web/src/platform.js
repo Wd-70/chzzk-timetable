@@ -161,6 +161,7 @@ const ShareFlow = {
    */
   start(parsed, { quiet = false } = {}) {
     this._seq++;
+    if (typeof ClipBar !== 'undefined') ClipBar.hide();
     if (parsed.image) {
       PendingShare.set({ page: parsed.page, status: 'done', image: parsed.image, images: [parsed.image], channels: [] });
     } else if (parsed.page) {
@@ -298,6 +299,7 @@ const Platform = {
   /** 공유받은 이미지가 있으면 채널 화면의 등록 칸에 넣어 둔다 */
   afterChannelOpen() {
     fillUploadFromShare();
+    Clip.autoCheck();
   },
 
   /** 선택 화면 검색창에서 Enter: 이미지 · 카페 · X 주소면 공유받기로 넘긴다 */
@@ -308,6 +310,8 @@ const Platform = {
   afterPicker() {
     ShareBanner.render(PendingShare.get());
     InstallCard.render();
+    ClipButton.render();
+    Clip.autoCheck();
   },
 };
 
@@ -386,7 +390,7 @@ const ShareBanner = {
 
       const many = images.length > 1;
       text.append(
-        el('strong', '', many ? `글에서 이미지 ${images.length}장을 찾았어요` : '공유한 이미지를 시간표로 등록할게요'),
+        el('strong', '', many ? `글에서 이미지 ${images.length}장을 찾았어요` : '이 이미지를 시간표로 등록할게요'),
         el('span', '', many ? '시간표 이미지를 고르고, 아래에서 채널을 골라 주세요.' : '어느 채널의 시간표인가요? 아래에서 골라 주세요.')
       );
       if (many) {
@@ -597,6 +601,7 @@ const WebViewer = (() => {
 // 웹에서만 보이는 안내 + 서비스 워커 (설치 · 오프라인 실행)
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.web-only').forEach((node) => (node.hidden = false));
+  document.getElementById('webClipBtn')?.addEventListener('click', () => Clip.manualCheck());
   // 선택 화면 검색창에 이미지 · 카페 · X 주소를 붙여 넣으면 바로 공유받기로
   document.getElementById('pickerInput')?.addEventListener('paste', (e) => {
     if (takePastedLink(e.clipboardData?.getData('text') || '')) e.preventDefault();
@@ -607,3 +612,194 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('서비스 워커 등록 실패:', e));
   });
 }
+
+// ============================================================
+// 복사해 둔 주소 알아채기 (클립보드)
+// 네이버 앱처럼 '공유'가 없는 곳에서 이미지 주소를 복사하고 앱을 열면 등록을 제안한다.
+// - 브라우저가 처음 한 번 허용을 묻는다: 선택 화면의 '복사한 주소로 등록' 버튼으로 시작
+// - 허용한 뒤에는 앱을 열거나 돌아올 때마다 조용히 확인한다 (안드로이드는 이때 '붙여넣음' 알림이 뜰 수 있다)
+// - 같은 주소는 한 번만 제안한다. 복사한 내용은 기기 밖으로 보내지 않는다
+//   (카페 · X 글은 '찾기'를 눌렀을 때만 /api/resolve로 보낸다)
+// ============================================================
+
+const CLIP_SEEN_KEY = 'ctt:clipSeen';
+const CLIP_OFF_KEY = 'ctt:clipAutoOff';
+
+const Clip = {
+  supported: !!navigator.clipboard?.readText,
+  _checking: false,
+  _last: 0,
+
+  get autoOff() {
+    try {
+      return localStorage.getItem(CLIP_OFF_KEY) === '1';
+    } catch {
+      return false;
+    }
+  },
+  setAutoOff(off) {
+    try {
+      if (off) localStorage.setItem(CLIP_OFF_KEY, '1');
+      else localStorage.removeItem(CLIP_OFF_KEY);
+    } catch {
+      // 무시
+    }
+  },
+
+  async permission() {
+    try {
+      return (await navigator.permissions.query({ name: 'clipboard-read' })).state;
+    } catch {
+      return 'unknown'; // iOS Safari 등: 읽을 때마다 '붙여넣기' 말풍선
+    }
+  },
+
+  async read() {
+    try {
+      return (await navigator.clipboard.readText()) || '';
+    } catch {
+      return null;
+    }
+  },
+
+  /** 복사한 글자 → 제안할 대상 (이미지 주소 또는 카페 · X 글 주소) */
+  target(text) {
+    const parsed = parseShare(new URLSearchParams({ text: String(text || '').slice(0, 4000) }));
+    if (parsed.image) return { parsed, url: parsed.image, kind: 'image' };
+    if (parsed.page && isResolvablePost(parsed.page)) return { parsed: { ...parsed, image: null }, url: parsed.page, kind: 'post' };
+    return null;
+  },
+
+  seen(url) {
+    try {
+      return localStorage.getItem(CLIP_SEEN_KEY) === url;
+    } catch {
+      return false;
+    }
+  },
+  markSeen(url) {
+    try {
+      localStorage.setItem(CLIP_SEEN_KEY, url);
+    } catch {
+      // 무시
+    }
+  },
+
+  /** 앱을 열었거나 돌아왔을 때: 허용돼 있으면 조용히 확인 */
+  async autoCheck() {
+    if (!this.supported || this.autoOff || this._checking) return;
+    if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    if (Date.now() - this._last < 1500) return; // focus · visibilitychange가 겹쳐 온다
+    if (PendingShare.get()) return; // 공유받은 걸 처리하는 중
+    this._checking = true;
+    this._last = Date.now();
+    try {
+      if ((await this.permission()) !== 'granted') return;
+      const t = this.target(await this.read());
+      if (!t || this.seen(t.url)) return;
+      this.markSeen(t.url);
+      ClipBar.show(t);
+    } finally {
+      this._checking = false;
+    }
+  },
+
+  /** 버튼으로 확인: 처음엔 허용을 묻고, iOS는 '붙여넣기' 말풍선이 뜬다 */
+  async manualCheck() {
+    const text = await this.read();
+    ClipButton.render();
+    if (text === null) {
+      showToast('클립보드를 읽지 못했어요. 검색창에 직접 붙여 넣어 주세요.', { error: true, duration: 3500 });
+      return;
+    }
+    const t = this.target(text);
+    if (!t) {
+      showToast('복사한 내용에 이미지 · 카페 · X 주소가 없어요.', { duration: 3000 });
+      return;
+    }
+    this.markSeen(t.url);
+    ClipBar.hide();
+    ShareFlow.start(t.parsed); // 직접 누른 거라 바로 진행
+    document.getElementById('webShareBanner')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  },
+};
+
+/** 아래쪽 제안 띠 — 선택 화면 · 채널 화면 어디서든 */
+const ClipBar = {
+  _el: null,
+  hide() {
+    this._el?.remove();
+    this._el = null;
+  },
+  show(t) {
+    this.hide();
+    const bar = el('div', 'web-clipbar');
+    bar.setAttribute('role', 'dialog');
+    bar.setAttribute('aria-label', '복사한 주소로 등록');
+
+    if (t.kind === 'image') {
+      const img = el('img', 'web-clipbar-thumb');
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.src = t.url;
+      img.addEventListener('error', () => this.hide(), { once: true }); // 이미지가 아니었다
+      bar.appendChild(img);
+    } else {
+      const mark = el('div', 'web-clipbar-thumb web-clipbar-mark');
+      mark.appendChild(iconEl('i-clip'));
+      bar.appendChild(mark);
+    }
+
+    const inChannel = isChannelShown();
+    const host = t.kind === 'post' ? (/cafe\.naver|naver\.me/.test(t.url) ? '카페 글' : 'X 글') : '';
+    const text = el('div', 'web-clipbar-text');
+    text.append(
+      el('strong', '', t.kind === 'image' ? '복사해 둔 이미지를 시간표로 등록할까요?' : `복사해 둔 ${host}에서 시간표를 찾을까요?`),
+      el('span', '', inChannel ? '이 채널의 등록 칸에 넣어 드려요.' : '등록할 채널은 다음에 골라요.')
+    );
+    const off = el('button', 'web-clipbar-off', '자동 확인 끄기');
+    off.type = 'button';
+    off.addEventListener('click', () => {
+      Clip.setAutoOff(true);
+      this.hide();
+      ClipButton.render();
+      showToast('자동 확인을 껐어요. 선택 화면의 버튼으로 언제든 확인할 수 있어요.', { duration: 3500 });
+    });
+    text.appendChild(off);
+
+    const go = el('button', 'btn btn-accent btn-sm web-clipbar-go', t.kind === 'image' ? '등록' : '찾기');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+      this.hide();
+      ShareFlow.start(t.parsed);
+      if (!isChannelShown()) window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    const close = el('button', 'icon-btn icon-btn-sm web-clipbar-close');
+    close.type = 'button';
+    close.title = '닫기';
+    close.appendChild(iconEl('i-x'));
+    close.addEventListener('click', () => this.hide());
+
+    bar.append(text, go, close);
+    document.body.appendChild(bar);
+    this._el = bar;
+  },
+};
+
+/** 선택 화면의 '복사한 주소로 등록' 버튼 — 자동 확인이 켜져 있고 허용됐으면 숨긴다 */
+const ClipButton = {
+  async render() {
+    const btn = document.getElementById('webClipBtn');
+    if (!btn) return;
+    if (!Clip.supported) {
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = !Clip.autoOff && (await Clip.permission()) === 'granted';
+  },
+};
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') setTimeout(() => Clip.autoCheck(), 300);
+});
+window.addEventListener('focus', () => setTimeout(() => Clip.autoCheck(), 300));

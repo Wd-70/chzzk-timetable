@@ -1,7 +1,7 @@
 # 개인정보 처리방침 (Privacy Policy)
 
 **최종 수정일:** 2026년 12월 1일
-**버전:** 1.3.0
+**버전:** 1.3.1
 
 ---
 
@@ -32,7 +32,8 @@
 - 익명 계정은 확장 프로그램과 별개로, 웹 브라우저마다 따로 만들어집니다.
 - 최근 본 채널, 고정한 채널, 시간표 캐시는 그 브라우저의 저장소(localStorage)에만 보관합니다.
 - 채널 정보·채널 검색·다시보기 정보는 Cloudflare에서 실행되는 중계 서버를 거쳐 치지직에 요청합니다. 중계 서버는 요청 내용(채널 ID, 검색어)을 저장하지 않습니다.
-- 홈 화면에 추가한 뒤 다른 앱에서 공유한 링크·이미지 주소는 기기 안에서만 처리하며, 사용자가 등록을 누른 이미지 주소만 시간표로 저장합니다.
+- 홈 화면에 추가한 뒤 다른 앱에서 공유하거나 붙여 넣은 링크·이미지 주소는 기기 안에서 처리합니다. 카페·X 글 주소는 글 속 이미지를 찾기 위해 중계 서버를 거쳐 해당 서비스에 요청하며, 중계 서버는 이 주소를 저장하지 않습니다. 사용자가 등록을 누른 이미지 주소만 시간표로 저장합니다.
+- 클립보드: 브라우저에서 허용한 경우에만, 앱을 열 때 복사해 둔 내용이 이미지·카페·X 주소인지 기기 안에서 확인해 등록을 제안합니다. 복사한 내용은 서버로 보내지 않으며(카페·X 글은 '찾기'를 눌렀을 때만 위와 같이 요청), 제안 띠의 '자동 확인 끄기'로 끌 수 있습니다.
 
 #### 수집하지 않는 정보
 - 이메일 주소
@@ -141,7 +142,8 @@ The web version (https://chzzk-timetable.pages.dev) offers the same features in 
 - A separate anonymous account is created for each web browser, independent of the extension.
 - Recently viewed and pinned channels and the timetable cache are kept only in that browser's storage (localStorage).
 - Channel information, channel search and replay lookups are sent to Chzzk through a relay running on Cloudflare. The relay does not store request contents (channel IDs, search keywords).
-- After adding it to your home screen, links or image addresses shared from other apps are processed on your device; only the image address you choose to register is saved as a timetable.
+- After adding it to your home screen, links or image addresses shared from other apps or pasted are processed on your device. For Cafe or X post links, the post is requested through the relay to find its images; the relay does not store these links. Only the image address you choose to register is saved as a timetable.
+- Clipboard: only if you allow it in your browser, the app checks on your device whether the copied text is an image, Cafe or X link when it opens, and offers to register it. Copied text is not sent to any server (a Cafe or X link is requested as above only when you tap "Find"), and you can turn this off with "Turn off auto check".
 
 #### Information We Don't Collect
 - Email addresses
