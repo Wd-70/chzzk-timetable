@@ -1421,11 +1421,17 @@ kbd {
 
 .footer-links {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 6px;
+  gap: 4px 5px;
   font-size: 12px;
   color: var(--text-3);
+}
+
+/* 자리가 모자라면 글자 단위가 아니라 링크 단위로 다음 줄로 */
+.footer-links a {
+  white-space: nowrap;
 }
 
 .footer-links a:hover {
