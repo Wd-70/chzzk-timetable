@@ -72,4 +72,7 @@ const Platform = {
   postLinkAction() {
     return null;
   },
+
+  /** 시간표를 등록한 뒤 (웹앱은 공유받은 글의 카페 · 계정과 채널을 짝지어 기억한다) */
+  afterUpload() {},
 };

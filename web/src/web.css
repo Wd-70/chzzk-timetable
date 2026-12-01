@@ -425,3 +425,99 @@ button.web-banner-zoom {
 .web-clipbar-close {
   flex: none;
 }
+
+/* ---------- 공유 안내 띠: 링크 줄 · 지난번 채널 ---------- */
+.web-banner-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+}
+
+.web-banner-links .web-banner-link {
+  margin-top: 0;
+}
+
+button.web-banner-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.web-banner-text .web-banner-memo {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* ---------- 북마클릿 안내 시트 ---------- */
+.web-bm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.web-bm-lead {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+
+.web-bm-h {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.web-bm-code {
+  max-height: 72px;
+  overflow: hidden;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 10px);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.45;
+  word-break: break-all;
+  user-select: all;
+  -webkit-user-select: all;
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+
+.web-bm > .btn {
+  align-self: flex-start;
+}
+
+.web-bm .web-steps {
+  padding: 0;
+}
+
+.web-bm .web-step p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.web-bm-other {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.web-bm-other summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-weight: 700;
+}
+
+.web-bm-other[open] summary {
+  margin-bottom: 4px;
+}
+
+.web-bm-other .web-steps {
+  margin-top: 8px;
+}

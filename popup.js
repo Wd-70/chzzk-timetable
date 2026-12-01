@@ -1187,6 +1187,7 @@ async function handleUpload() {
     uploadBtn.textContent = '등록 중…';
     await createTimetable(currentChannelId, url, selectedWeek.startCompact, selectedWeek.endCompact);
     invalidateGroupStatusFor(currentChannelId).catch(() => {});
+    Platform.afterUpload({ channelId: currentChannelId, imageUrl: url });
 
     showToast('시간표를 등록했어요!');
     input.value = '';

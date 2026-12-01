@@ -7,6 +7,7 @@
 //   - 주소: /{채널ID} · /live/{채널ID} · /video/{번호} — 치지직 주소에서 도메인만 바꿔도 열린다
 //   - 공유받기: /share (설치한 앱에 카페 · X에서 공유) · 선택 화면에 주소 붙여 넣기
 //     → 글 주소면 /api/resolve로 이미지를 찾고, 고른 채널의 등록 칸에 넣어 준다
+//   - 북마클릿: 휴대폰 브라우저에서 보던 글의 이미지를 모아 /#bm=… 으로 넘긴다 (멤버 공개 카페 글도 된다)
 //   - 설치: 홈 화면에 추가 안내, 서비스 워커
 //
 // 공용 모듈보다 먼저 불러와야 한다. (화면 코드는 함수 안에서만 DOM을 만진다)
@@ -175,6 +176,14 @@ const ShareFlow = {
     return true;
   },
 
+  /** 이미 찾은 이미지로 시작 (북마클릿) */
+  startFound(found, { quiet = false } = {}) {
+    this._seq++;
+    if (typeof ClipBar !== 'undefined') ClipBar.hide();
+    PendingShare.set({ page: found.page, status: 'done', images: found.images, image: found.images[0], title: found.title, channels: found.channels });
+    if (!quiet) this.refresh({ resolved: true });
+  },
+
   async _resolve(page, seq) {
     let patch;
     try {
@@ -186,7 +195,7 @@ const ShareFlow = {
       } else if (res.ok) {
         patch = { status: 'failed', message: '글에서 시간표로 쓸 이미지를 찾지 못했어요.' };
       } else {
-        patch = { status: 'failed', message: body.message || '글에서 이미지를 찾지 못했어요.' };
+        patch = { status: 'failed', code: body.error || '', message: body.message || '글에서 이미지를 찾지 못했어요.' };
       }
     } catch {
       patch = { status: 'failed', message: '인터넷 연결을 확인하고 다시 공유해 주세요.' };
@@ -244,6 +253,7 @@ function fillUploadFromShare({ resolved = false } = {}) {
   }
   const input = document.getElementById('imageUrlInput');
   if (!input) return;
+  SourceChannels.markFilled(pending.page, pending.image);
   setUploadOpen(true);
   input.value = pending.image;
   input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -254,9 +264,190 @@ function fillUploadFromShare({ resolved = false } = {}) {
 
 // /share로 들어왔으면 지금 한 번만 읽어 둔다 (주소는 곧 / 또는 /채널ID로 바뀐다)
 const sharedOnLoad = location.pathname.replace(/\/+$/, '') === '/share' ? parseShare(new URLSearchParams(location.search)) : null;
-if (sharedOnLoad && (sharedOnLoad.image || (sharedOnLoad.page && !sharedOnLoad.chzzk))) {
-  ShareFlow.start(sharedOnLoad, { quiet: true });
+
+// ============================================================
+// 북마클릿 — 카페 앱 · 네이버 앱에는 이미지 공유가 없고, 멤버 공개 글은 서버가 읽을 수 없다.
+// 휴대폰 브라우저(크롬 · 사파리)에서 보던 글 위에서 실행돼, 로그인한 화면 그대로 이미지 주소를 모아
+// /#bm={v,u,t,i,c} 로 넘긴다. 주소의 # 뒤라 서버에는 가지 않는다.
+// ============================================================
+
+/**
+ * 북마클릿 본문 — 다른 사이트 위에서 혼자 돌아야 하므로 바깥 변수를 쓰지 않는다.
+ * 북마크 주소로 들어가니: 문장 끝 세미콜론 필수(줄을 이어 붙인다), 한 줄 주석만, % 문자 금지.
+ */
+function bookmarkletMain(ORIGIN) {
+  var docs = [document];
+  document.querySelectorAll('iframe').forEach(function (f) {
+    try {
+      if (f.contentDocument && f.contentDocument.body) docs.push(f.contentDocument);
+    } catch (e) {}
+  });
+  // 글 본문 영역 (네이버 카페 · 블로그 스마트에디터, X 글). 못 찾으면 페이지 전체
+  var SEL = '.se-main-container,.article_viewer,.ArticleContentBox,#postContent,.post_cont,#tbody,article';
+  var roots = [];
+  docs.forEach(function (d) {
+    d.querySelectorAll(SEL).forEach(function (r) {
+      if (!roots.some(function (x) { return x.contains(r); })) roots.push(r);
+    });
+  });
+  if (!roots.length) docs.forEach(function (d) { roots.push(d.body); });
+
+  var seen = {};
+  var imgs = [];
+  roots.forEach(function (r) {
+    r.querySelectorAll('img').forEach(function (im) {
+      var s = im.getAttribute('data-src') || im.getAttribute('data-lazy-src') || im.currentSrc || im.src || '';
+      var u;
+      try {
+        u = new URL(s, im.baseURI);
+      } catch (e) {
+        return;
+      }
+      if (u.protocol !== 'https:') return;
+      var h = u.hostname;
+      var w = Math.max(im.naturalWidth || 0, im.width || 0);
+      var ht = Math.max(im.naturalHeight || 0, im.height || 0);
+      var known = /phinf\.pstatic\.net$/.test(h) || h === 'pbs.twimg.com';
+      // 스티커 · 링크 미리보기 · 프로필 사진 · 아이콘은 뺀다
+      if (/^(storep|dthumb|profile|blogpfthumb)-phinf\./.test(h) || /profile_images|emoji/.test(u.pathname)) return;
+      if (h === 'pbs.twimg.com') {
+        if (u.pathname.indexOf('/media/') !== 0) return;
+        var fm = u.searchParams.get('format');
+        u = new URL('https://pbs.twimg.com' + u.pathname + (fm && u.pathname.indexOf('.') < 0 ? '.' + fm : ''));
+      }
+      if (w && ht && w < 200 && ht < 200) return;
+      if (!known && w < 300 && ht < 300) return;
+      var key = u.origin + u.pathname;
+      if (seen[key]) return;
+      seen[key] = 1;
+      imgs.push(u.toString());
+    });
+  });
+
+  var ch = [];
+  roots.forEach(function (r) {
+    var txt = (r.innerText || '') + ' ' + [].map.call(r.querySelectorAll('a[href]'), function (a) { return a.href; }).join(' ');
+    (txt.match(/chzzk\.naver\.com\/(?:live\/)?[0-9a-f]{32}/gi) || []).forEach(function (m) {
+      var id = m.slice(-32).toLowerCase();
+      if (ch.indexOf(id) < 0) ch.push(id);
+    });
+  });
+
+  if (!imgs.length) {
+    alert('[치지직 시간표] 이 페이지에서 시간표 이미지를 찾지 못했어요. 글이 다 열린 뒤 다시 눌러 주세요.');
+    return;
+  }
+  // 제목: 본문이 있는 문서의 제목 (카페는 '글 제목 : 네이버 카페')
+  var t = ((roots[0] && roots[0].ownerDocument.title) || document.title || '').replace(/\s*[:|]\s*네이버\s*카페\s*$/, '').trim().slice(0, 80);
+  var data = { v: 1, u: location.href, t: t, i: imgs.slice(0, 20), c: ch.slice(0, 3) };
+  location.href = ORIGIN + '/#bm=' + encodeURIComponent(JSON.stringify(data));
 }
+
+/** 북마크 주소에 넣을 코드 (지금 열린 웹앱 주소로 돌아오게 만든다) */
+function bookmarkletCode() {
+  const body = bookmarkletMain
+    .toString()
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => s && !s.startsWith('//'))
+    .join(' ');
+  // 주소로 저장되므로 # · 공백 · 한글 등은 %로 바꿔 둔다 (실행할 때 브라우저가 되돌린다)
+  return 'javascript:' + encodeURI(`(${body})(${JSON.stringify(location.origin)});void 0`).replace(/#/g, '%23');
+}
+
+/** /#bm=… 으로 들어왔으면 읽고 주소에서 지운다 */
+function readBookmarkletHash() {
+  const m = location.hash.match(/^#bm=(.+)$/);
+  if (!m) return null;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  try {
+    const d = JSON.parse(decodeURIComponent(m[1]));
+    const https = (s) => typeof s === 'string' && s.length < 2048 && /^https:\/\//.test(s);
+    const images = (Array.isArray(d.i) ? d.i : []).filter(https).slice(0, 20);
+    if (!images.length) return null;
+    return {
+      page: https(d.u) ? d.u : null,
+      title: String(d.t || '').slice(0, 80),
+      images,
+      channels: (Array.isArray(d.c) ? d.c : []).filter((c) => /^[0-9a-f]{32}$/.test(c)).slice(0, 3),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const bookmarkletOnLoad = readBookmarkletHash();
+
+// ============================================================
+// 카페 · 계정별로 지난번에 등록한 채널 기억 (이 기기에만)
+// 공유 · 북마클릿으로 받은 이미지를 등록하면 그 글의 카페(또는 X 계정)와 채널을 짝지어 두고,
+// 다음에 같은 카페 글을 받으면 그 채널을 먼저 제안한다.
+// ============================================================
+
+const SOURCE_CHANNELS_KEY = 'sourceChannels';
+const LAST_FILLED_KEY = 'ctt:lastFilled';
+
+/** 글 주소 → 'cafe:{카페}' | 'x:{계정}' | null */
+function sourceKey(page) {
+  try {
+    const u = new URL(page);
+    const host = u.hostname.toLowerCase();
+    if (/^(?:m\.)?cafe\.naver\.com$/.test(host)) {
+      let m = u.pathname.match(/\/cafes\/([\w-]+)\/articles\//);
+      if (m) return 'cafe:' + m[1].toLowerCase();
+      const club = u.searchParams.get('clubid');
+      if (club) return 'cafe:' + club;
+      const inner = u.searchParams.get('iframe_url_utf8') || u.searchParams.get('iframe_url');
+      m = inner && decodeURIComponent(inner).match(/clubid=(\d+)/i);
+      if (m) return 'cafe:' + m[1];
+      m = u.pathname.match(/^\/([\w-]+)/);
+      if (m && !/^(?:ca-fe|f-e|articleread|cafes)$/i.test(m[1].replace(/\.nhn$/i, ''))) return 'cafe:' + m[1].toLowerCase();
+      return null;
+    }
+    if (/^(?:www\.|mobile\.)?(?:x|twitter)\.com$/.test(host)) {
+      const m = u.pathname.match(/^\/(\w{1,15})\/status\//);
+      if (m) return 'x:' + m[1].toLowerCase();
+    }
+  } catch {
+    // 무시
+  }
+  return null;
+}
+
+const SourceChannels = {
+  get(page) {
+    const key = sourceKey(page);
+    return key ? storeRead(SOURCE_CHANNELS_KEY)?.[key]?.id || null : null;
+  },
+
+  /** 등록 칸에 넣은 이미지가 어느 글에서 왔는지 (등록하면 afterUpload가 확인) */
+  markFilled(page, image) {
+    const key = sourceKey(page);
+    try {
+      if (key) sessionStorage.setItem(LAST_FILLED_KEY, JSON.stringify({ key, image: normalizeImageUrl(image) }));
+      else sessionStorage.removeItem(LAST_FILLED_KEY);
+    } catch {
+      // 무시
+    }
+  },
+
+  remember(channelId, imageUrl) {
+    let last = null;
+    try {
+      last = JSON.parse(sessionStorage.getItem(LAST_FILLED_KEY) || 'null');
+      sessionStorage.removeItem(LAST_FILLED_KEY);
+    } catch {
+      // 무시
+    }
+    if (!last?.key || last.image !== imageUrl) return; // 공유받은 이미지를 그대로 등록했을 때만
+    const map = storeRead(SOURCE_CHANNELS_KEY) || {};
+    map[last.key] = { id: channelId, at: Date.now() };
+    const keep = Object.entries(map)
+      .sort((a, b) => b[1].at - a[1].at)
+      .slice(0, 100);
+    AppStorage.set({ [SOURCE_CHANNELS_KEY]: Object.fromEntries(keep) });
+  },
+};
 
 const Platform = {
   kind: 'web',
@@ -320,6 +511,10 @@ const Platform = {
         ShareFlow.start(parsed);
       },
     };
+  },
+
+  afterUpload({ channelId, imageUrl }) {
+    SourceChannels.remember(channelId, imageUrl);
   },
 
   afterPicker() {
@@ -424,13 +619,18 @@ const ShareBanner = {
         }
         text.appendChild(strip);
       }
-      // 글에 치지직 채널 링크가 있으면 그 채널로 바로
-      const channelId = pending.channels?.[0];
+      // 글에 치지직 채널 링크가 있으면 그 채널, 없으면 같은 카페 · 계정 글을 지난번에 등록한 채널
+      const linked = pending.channels?.[0] || null;
+      const channelId = linked || SourceChannels.get(pending.page);
       if (channelId) {
-        const go = el('button', 'btn btn-accent btn-sm web-banner-go', '글에 있는 채널에 등록');
+        const go = el('button', 'btn btn-accent btn-sm web-banner-go', linked ? '글에 있는 채널에 등록' : '지난번 채널에 등록');
         go.type = 'button';
         go.addEventListener('click', () => openChannel(channelId));
         text.appendChild(go);
+        if (!linked) {
+          const from = sourceKey(pending.page)?.startsWith('x:') ? '이 계정' : '이 카페';
+          text.appendChild(el('span', 'web-banner-memo', `${from} 글을 지난번에 등록한 채널이에요.`));
+        }
         resolveChannel(channelId).then((c) => {
           if (c?.name && go.isConnected) go.textContent = `${c.name} 채널에 등록`;
         });
@@ -441,11 +641,19 @@ const ShareBanner = {
         el('strong', '', pending.message || '공유한 글에서 이미지를 바로 찾지 못했어요'),
         el('span', '', "글에서 시간표 이미지를 길게 눌러 '이미지 주소 복사' → 아래 검색창에 붙여 넣어 주세요.")
       );
+      const links = el('div', 'web-banner-links');
       const open = el('a', 'web-banner-link', '글 열기');
       open.href = pending.page;
       open.target = '_blank';
       open.rel = 'noopener noreferrer';
-      text.appendChild(open);
+      links.appendChild(open);
+      if (/cafe\.naver\.com|naver\.me/.test(pending.page || '')) {
+        const bm = el('button', 'web-banner-link', pending.code === 'members_only' ? '멤버 공개 글 등록하는 법' : '카페 글 바로 등록하는 법');
+        bm.type = 'button';
+        bm.addEventListener('click', () => openBookmarkletSheet());
+        links.appendChild(bm);
+      }
+      text.appendChild(links);
       box.append(text, close);
     }
     hero.after(box);
@@ -543,6 +751,85 @@ function openIOSInstallSheet() {
   Sheet.open('홈 화면에 추가', body);
 }
 
+/** 단계 목록: [[앞, 강조, 뒤], …] */
+function stepList(steps) {
+  const box = el('div', 'web-steps');
+  steps.forEach(([a, b, c], i) => {
+    const row = el('div', 'web-step');
+    const p = el('p');
+    p.append(a, el('strong', '', b), c);
+    row.append(el('span', 'web-step-num', String(i + 1)), p);
+    box.appendChild(row);
+  });
+  return box;
+}
+
+/** 북마클릿 만들기 · 쓰는 법 */
+function openBookmarkletSheet() {
+  const code = bookmarkletCode();
+  const ios = isIOS();
+  const body = el('div', 'web-bm');
+  body.appendChild(
+    el('p', 'web-bm-lead', `카페 글을 ${ios ? '사파리' : '크롬'}에서 보다가 북마크 하나만 누르면, 그 글의 이미지를 가지고 여기로 와요. 로그인한 화면을 그대로 읽어서 멤버 공개 글도 돼요.`)
+  );
+
+  body.appendChild(el('h3', 'web-bm-h', '1. 코드 복사'));
+  const box = el('div', 'web-bm-code', code);
+  const copy = el('button', 'btn btn-accent btn-sm', '코드 복사');
+  copy.type = 'button';
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('복사했어요. 북마크 주소 칸에 붙여 넣어 주세요.', { duration: 3500 });
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      showToast('코드를 선택해 두었어요. 길게 눌러 복사해 주세요.', { duration: 3500 });
+    }
+  });
+  body.append(box, copy);
+
+  const android = {
+    make: [
+      ['이 페이지에서 ', '⋮ 메뉴 → ☆', '를 눌러 북마크해요.'],
+      ['아래에 잠깐 뜨는 ', '수정', '을 눌러요. (놓쳤으면 ⋮ → 북마크에서 방금 만든 것을 길게 눌러 수정)'],
+      ['이름은 ', '시간표등록', ', URL 칸은 모두 지우고 복사한 코드를 붙여 넣어요.'],
+    ],
+    use: [
+      ['크롬에서 카페 글을 열어요. 카페 앱이면 ', '⋮ → 다른 브라우저로 열기', '.'],
+      ['주소창을 누르고 ', '시간표등록', '을 쳐요.'],
+      ['★ 표시가 붙은 ', '북마크 줄', '을 눌러요. 엔터를 치면 검색이 되니 꼭 목록에서 눌러 주세요.'],
+    ],
+  };
+  const iphone = {
+    make: [
+      ['이 페이지에서 ', '공유 → 책갈피 추가', '로 저장해요.'],
+      ['책갈피 목록(📖)에서 ', '편집', '을 누르고 방금 만든 책갈피를 열어요.'],
+      ['이름은 ', '시간표등록', ', 주소는 모두 지우고 복사한 코드를 붙여 넣어요.'],
+    ],
+    use: [
+      ['사파리에서 카페 글을 열어요. 카페 앱이면 ', '공유 → Safari로 열기', '.'],
+      ['책갈피 목록(📖)에서 ', '시간표등록', '을 눌러요.'],
+    ],
+  };
+  const mine = ios ? iphone : android;
+  body.append(el('h3', 'web-bm-h', '2. 북마크 만들기 (한 번만)'), stepList(mine.make));
+  body.append(el('h3', 'web-bm-h', '3. 등록할 때'), stepList(mine.use));
+  body.appendChild(el('p', 'web-steps-note', '글의 이미지를 골라 놓은 채로 이 화면이 열려요. 채널을 고르고 주차를 확인해 등록하면 끝이에요. 네이버 로그인 정보는 어디로도 보내지 않아요.'));
+
+  const other = document.createElement('details');
+  other.className = 'web-bm-other';
+  other.appendChild(el('summary', '', ios ? '안드로이드 크롬이면' : '아이폰 사파리면'));
+  const o = ios ? android : iphone;
+  other.append(el('h3', 'web-bm-h', '북마크 만들기'), stepList(o.make), el('h3', 'web-bm-h', '등록할 때'), stepList(o.use));
+  body.appendChild(other);
+
+  Sheet.open('카페 글 바로 등록', body);
+}
+
 // ============================================================
 // 시간표 전체화면 뷰어
 // - 화면에 맞춰 보여 주고, 두 번 탭하면 세로를 꽉 채워 좌우로 넘겨 본다 (가로 시간표용)
@@ -617,6 +904,10 @@ const WebViewer = (() => {
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.web-only').forEach((node) => (node.hidden = false));
   document.getElementById('webClipBtn')?.addEventListener('click', () => Clip.manualCheck());
+  document.getElementById('bookmarkletLink')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    openBookmarkletSheet();
+  });
   // 선택 화면 검색창에 이미지 · 카페 · X 주소를 붙여 넣으면 바로 공유받기로
   document.getElementById('pickerInput')?.addEventListener('paste', (e) => {
     if (takePastedLink(e.clipboardData?.getData('text') || '')) e.preventDefault();
@@ -818,3 +1109,14 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') setTimeout(() => Clip.autoCheck(), 300);
 });
 window.addEventListener('focus', () => setTimeout(() => Clip.autoCheck(), 300));
+
+// ============================================================
+// 공유 · 북마클릿으로 들어왔으면 시작 — 반드시 파일 맨 끝에서
+// (위의 const들(ClipBar · ShareBanner …)이 다 만들어진 뒤라야 한다. 먼저 부르면 TDZ 오류로 앱 전체가 멈춘다)
+// ============================================================
+
+if (bookmarkletOnLoad) {
+  ShareFlow.startFound(bookmarkletOnLoad, { quiet: true });
+} else if (sharedOnLoad && (sharedOnLoad.image || (sharedOnLoad.page && !sharedOnLoad.chzzk))) {
+  ShareFlow.start(sharedOnLoad, { quiet: true });
+}
