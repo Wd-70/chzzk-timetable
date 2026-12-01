@@ -112,6 +112,7 @@ function bindStaticListeners() {
 
   // 채널 선택 화면
   document.getElementById('backToPickerBtn').addEventListener('click', showPicker);
+  document.getElementById('channelPinBtn').addEventListener('click', onChannelPinClick);
   document.getElementById('pickerSearch').addEventListener('submit', onPickerSearch);
   document.getElementById('pickerInput').addEventListener('input', applyPickerFilter);
   pickerSearch = attachChannelSearch(document.getElementById('pickerInput'), {
@@ -190,6 +191,7 @@ async function openChannel(channelId, { keepWeek = false, vod = null } = {}) {
   Platform.onRoute({ view: 'channel', channelId });
   setView('channel');
   renderChannelHeader(null);
+  renderChannelPin();
   renderVodNote(vod);
   updateWeekDisplay();
   window.scrollTo(0, 0);
@@ -390,6 +392,26 @@ async function togglePinned(channelId) {
     : [channelId, ...pinned];
   await AppStorage.set({ [PINNED_KEY]: next });
   await renderRecentChannels();
+  return next.includes(channelId);
+}
+
+/** 채널 화면 이름 옆 ☆ — 최근 본 채널 맨 앞에 고정 (휴대폰에서는 목록 타일의 별표가 작아 여기서 고정한다) */
+async function renderChannelPin() {
+  const btn = document.getElementById('channelPinBtn');
+  const id = currentChannelId;
+  const { pinned } = await getRecentState();
+  if (id !== currentChannelId) return;
+  const on = pinned.includes(id);
+  btn.classList.toggle('is-pinned', on);
+  btn.setAttribute('aria-pressed', String(on));
+  btn.title = on ? '고정 해제' : '최근 본 채널 맨 앞에 고정';
+}
+
+async function onChannelPinClick() {
+  if (!currentChannelId) return;
+  const on = await togglePinned(currentChannelId);
+  await renderChannelPin();
+  showToast(on ? '최근 본 채널 맨 앞에 고정했어요.' : '고정을 풀었어요.');
 }
 
 async function renderRecentChannels() {

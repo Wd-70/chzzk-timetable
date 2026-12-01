@@ -477,6 +477,31 @@ textarea::placeholder {
   fill: currentColor;
 }
 
+.hint-touch {
+  display: none;
+}
+
+/* 터치 화면(휴대폰 웹)은 마우스 올리기가 없고 타일 별표는 누르기에 작다
+   → 고정은 채널 화면의 ☆로 하고, 목록에는 고정한 채널의 ★ 표시만 남긴다 */
+@media (hover: none) {
+  .pin-btn {
+    display: none;
+  }
+
+  .pin-btn.pinned {
+    display: grid;
+    pointer-events: none;
+  }
+
+  .hint-hover {
+    display: none;
+  }
+
+  .hint-touch {
+    display: inline;
+  }
+}
+
 .group-list {
   display: flex;
   flex-direction: column;
@@ -640,6 +665,38 @@ textarea::placeholder {
   align-items: center;
   gap: 12px;
   padding: 2px 2px 0;
+}
+
+/* 채널 화면 이름 옆 ☆ (최근 본 채널 맨 앞에 고정) */
+.channel-pin-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+  border-radius: 50%;
+  color: var(--text-3);
+  transition: color 0.15s, background 0.15s;
+}
+
+.channel-pin-btn .ic {
+  width: 20px;
+  height: 20px;
+}
+
+.channel-pin-btn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.channel-pin-btn.is-pinned,
+.channel-pin-btn.is-pinned:hover {
+  color: #ffc83d;
+}
+
+.channel-pin-btn.is-pinned .ic {
+  fill: currentColor;
 }
 
 .channel-meta {

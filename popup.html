@@ -67,12 +67,13 @@
         <div class="section" id="recentSection">
           <div class="section-head">
             <h2>최근 본 채널</h2>
-            <span class="section-hint">☆ 눌러 고정</span>
+            <span class="section-hint hint-hover">☆ 눌러 고정</span>
+            <span class="section-hint hint-touch">채널 화면의 ☆로 고정</span>
           </div>
           <div id="recentGrid" class="channel-grid"></div>
           <p id="recentEmpty" class="muted-box" hidden>
             <span class="ext-only">아직 본 채널이 없어요. 치지직에서 팝업을 열거나 라이브 화면의 시간표 버튼을 누르면 여기에 쌓여요.</span>
-            <span class="web-only" hidden>아직 본 채널이 없어요. 채널을 열면 여기에 쌓이고, ☆를 눌러 고정할 수 있어요.</span>
+            <span class="web-only" hidden>아직 본 채널이 없어요. 채널을 열면 여기에 쌓이고, 채널 화면의 ☆로 맨 앞에 고정할 수 있어요.</span>
           </p>
         </div>
 
@@ -104,6 +105,9 @@
             </div>
             <span id="channelSub" class="channel-sub"></span>
           </div>
+          <button type="button" id="channelPinBtn" class="channel-pin-btn" title="최근 본 채널 맨 앞에 고정" aria-pressed="false">
+            <svg class="ic"><use href="#i-star" /></svg>
+          </button>
         </div>
 
         <!-- 다시보기 페이지에서 열었을 때 -->
