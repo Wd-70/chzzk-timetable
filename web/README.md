@@ -31,7 +31,8 @@
   - 공유받은 값은 탭을 닫을 때까지 `sessionStorage`에만 둔다
 - 북마클릿 (아래쪽 '카페 글 바로 등록'): 휴대폰 크롬 · 사파리에서 보던 글 위에서 실행돼 본문 이미지 주소 · 제목 · 치지직 링크를 모아
   `/#bm={v,u,t,i,c}`로 넘긴다. 로그인한 화면을 그대로 읽으므로 멤버 공개 카페 글도 된다. # 뒤라 서버로 가지 않는다.
-  - 코드는 `bookmarkletMain`을 `toString()`해서 만든다 → 바깥 변수 금지, 문장 끝 `;` 필수, 한 줄 `//` 주석만, `%` 금지
+  - 북마크에는 `/bm.js`를 불러오는 짧은 코드만 넣는다 (휴대폰 크롬 북마크 주소는 2048자까지). 본문은 `web/src/bm.js`라
+    고치면 다음 실행부터 바로 반영된다. 불러오기에 실패하면 글 주소를 `/share`로 넘겨 서버가 읽게 한다
   - 카페 앱 · 네이버 앱 안에서는 실행되지 않는다 ('다른 브라우저로 열기' 안내)
 - 지난번 채널 기억: 공유 · 북마클릿으로 받은 이미지를 그대로 등록하면 글의 카페(`cafe:{id}`) · X 계정(`x:{id}`)과 채널을
   `sourceChannels`(localStorage)에 짝지어 두고, 다음에 같은 곳의 글이면 '그 채널에 등록'을 제안한다 (`Platform.afterUpload`)
@@ -44,6 +45,7 @@
 web/
 ├─ src/                 웹 전용 파일 (platform.js · web.css · sw.js · manifest · icons/ · _headers)
 ├─ functions/api/chzzk/ 치지직 중계 — 허용한 4개 경로만, 엣지 캐시
+├─ src/bm.js                북마클릿 본문 (북마크는 이 파일을 불러오기만 한다)
 ├─ functions/api/resolve.js 글 주소 → 이미지 (X syndication · 카페 글 API · naver.me만 읽음)
 ├─ build.mjs            popup.html → index.html + 공용 모듈 복사 → dist/
 └─ wrangler.toml

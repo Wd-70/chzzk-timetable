@@ -11,3 +11,6 @@
 
 /manifest.webmanifest
   Content-Type: application/manifest+json
+
+/bm.js
+  Cache-Control: no-cache

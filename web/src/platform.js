@@ -272,87 +272,19 @@ const sharedOnLoad = location.pathname.replace(/\/+$/, '') === '/share' ? parseS
 // ============================================================
 
 /**
- * 북마클릿 본문 — 다른 사이트 위에서 혼자 돌아야 하므로 바깥 변수를 쓰지 않는다.
- * 북마크 주소로 들어가니: 문장 끝 세미콜론 필수(줄을 이어 붙인다), 한 줄 주석만, % 문자 금지.
+ * 북마크 주소에 넣을 코드 — 휴대폰 크롬 북마크 주소는 2048자까지라, 본문(/bm.js)을 불러오기만 한다.
+ * 본문을 못 불러오는 사이트(X처럼 스크립트를 막는 곳)면 글 주소를 /share로 넘겨 서버가 읽게 한다.
+ *   - 주소 지정부터 막히면(Trusted Types) catch, 불러오기가 막히면 onerror,
+ *     소리 없이 막히면 8초 뒤에도 본문이 시작 표시(__cttBm)를 남기지 않았을 때
+ * 주소로 저장되므로 공백 · # · % · 한글을 쓰지 않는다.
  */
-function bookmarkletMain(ORIGIN) {
-  var docs = [document];
-  document.querySelectorAll('iframe').forEach(function (f) {
-    try {
-      if (f.contentDocument && f.contentDocument.body) docs.push(f.contentDocument);
-    } catch (e) {}
-  });
-  // 글 본문 영역 (네이버 카페 · 블로그 스마트에디터, X 글). 못 찾으면 페이지 전체
-  var SEL = '.se-main-container,.article_viewer,.ArticleContentBox,#postContent,.post_cont,#tbody,article';
-  var roots = [];
-  docs.forEach(function (d) {
-    d.querySelectorAll(SEL).forEach(function (r) {
-      if (!roots.some(function (x) { return x.contains(r); })) roots.push(r);
-    });
-  });
-  if (!roots.length) docs.forEach(function (d) { roots.push(d.body); });
-
-  var seen = {};
-  var imgs = [];
-  roots.forEach(function (r) {
-    r.querySelectorAll('img').forEach(function (im) {
-      var s = im.getAttribute('data-src') || im.getAttribute('data-lazy-src') || im.currentSrc || im.src || '';
-      var u;
-      try {
-        u = new URL(s, im.baseURI);
-      } catch (e) {
-        return;
-      }
-      if (u.protocol !== 'https:') return;
-      var h = u.hostname;
-      var w = Math.max(im.naturalWidth || 0, im.width || 0);
-      var ht = Math.max(im.naturalHeight || 0, im.height || 0);
-      var known = /phinf\.pstatic\.net$/.test(h) || h === 'pbs.twimg.com';
-      // 스티커 · 링크 미리보기 · 프로필 사진 · 아이콘은 뺀다
-      if (/^(storep|dthumb|profile|blogpfthumb)-phinf\./.test(h) || /profile_images|emoji/.test(u.pathname)) return;
-      if (h === 'pbs.twimg.com') {
-        if (u.pathname.indexOf('/media/') !== 0) return;
-        var fm = u.searchParams.get('format');
-        u = new URL('https://pbs.twimg.com' + u.pathname + (fm && u.pathname.indexOf('.') < 0 ? '.' + fm : ''));
-      }
-      if (w && ht && w < 200 && ht < 200) return;
-      if (!known && w < 300 && ht < 300) return;
-      var key = u.origin + u.pathname;
-      if (seen[key]) return;
-      seen[key] = 1;
-      imgs.push(u.toString());
-    });
-  });
-
-  var ch = [];
-  roots.forEach(function (r) {
-    var txt = (r.innerText || '') + ' ' + [].map.call(r.querySelectorAll('a[href]'), function (a) { return a.href; }).join(' ');
-    (txt.match(/chzzk\.naver\.com\/(?:live\/)?[0-9a-f]{32}/gi) || []).forEach(function (m) {
-      var id = m.slice(-32).toLowerCase();
-      if (ch.indexOf(id) < 0) ch.push(id);
-    });
-  });
-
-  if (!imgs.length) {
-    alert('[치지직 시간표] 이 페이지에서 시간표 이미지를 찾지 못했어요. 글이 다 열린 뒤 다시 눌러 주세요.');
-    return;
-  }
-  // 제목: 본문이 있는 문서의 제목 (카페는 '글 제목 : 네이버 카페')
-  var t = ((roots[0] && roots[0].ownerDocument.title) || document.title || '').replace(/\s*[:|]\s*네이버\s*카페\s*$/, '').trim().slice(0, 80);
-  var data = { v: 1, u: location.href, t: t, i: imgs.slice(0, 20), c: ch.slice(0, 3) };
-  location.href = ORIGIN + '/#bm=' + encodeURIComponent(JSON.stringify(data));
-}
-
-/** 북마크 주소에 넣을 코드 (지금 열린 웹앱 주소로 돌아오게 만든다) */
 function bookmarkletCode() {
-  const body = bookmarkletMain
-    .toString()
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter((s) => s && !s.startsWith('//'))
-    .join(' ');
-  // 주소로 저장되므로 # · 공백 · 한글 등은 %로 바꿔 둔다 (실행할 때 브라우저가 되돌린다)
-  return 'javascript:' + encodeURI(`(${body})(${JSON.stringify(location.origin)});void 0`).replace(/#/g, '%23');
+  const o = location.origin;
+  return (
+    `javascript:(function(o,d,f,s){f=function(){if(d++)return;location.href=o+'/share?url='+encodeURIComponent(location.href)};` +
+    `try{s=document.createElement('script');s.onerror=f;s.src=o+'/bm.js?t='+Date.now();document.body.appendChild(s)}catch(e){f()}` +
+    `setTimeout(function(){if(!window.__cttBm)f()},8000)})('${o}',0);void(0)`
+  );
 }
 
 /** /#bm=… 으로 들어왔으면 읽고 주소에서 지운다 */
