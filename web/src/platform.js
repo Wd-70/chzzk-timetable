@@ -1143,15 +1143,35 @@ const WebViewer = (() => {
     ty = clampAxis(ty, NH * s, H);
   }
 
-  /** 크기는 width/height로 (transform scale은 확대했을 때 흐려질 수 있다), 위치는 translate로 */
+  let layoutS = 0; // width/height에 반영해 둔 배율
+  let settleTimer = 0;
+
+  /**
+   * 멈춰 있을 때 크기는 width/height로 (transform scale로 키우면 흐려질 수 있다), 위치는 translate로.
+   * 애니메이션(두 번 탭 · 놓았을 때 되돌아가기)은 크기를 그대로 둔 채 transform 하나로만 움직이고
+   * 끝나면 실제 크기로 바꾼다 — width/height까지 함께 움직이면 크기와 위치가 따로 그려져 잔상이 남는다.
+   */
   function render(animate) {
-    img.classList.toggle('is-animating', !!animate);
-    img.style.width = `${NW * s}px`;
-    img.style.height = `${NH * s}px`;
-    img.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+    clearTimeout(settleTimer);
+    if (animate && layoutS > 0) {
+      img.classList.add('is-animating');
+      img.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${s / layoutS})`;
+      settleTimer = setTimeout(settle, 250);
+    } else {
+      settle();
+    }
     const zoomed = isZoomed();
     root.classList.toggle('is-zoomed', zoomed);
     hint.textContent = zoomed ? '끌어서 옮겨 보기 · 두 번 탭하면 전체' : '두 번 탭하거나 벌려서 크게';
+  }
+
+  function settle() {
+    clearTimeout(settleTimer);
+    img.classList.remove('is-animating');
+    layoutS = s;
+    img.style.width = `${NW * s}px`;
+    img.style.height = `${NH * s}px`;
+    img.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
   }
 
   /** (cx, cy) 화면 자리에 있는 이미지 지점을 그 자리에 둔 채 배율을 바꾼다 */
@@ -1209,6 +1229,7 @@ const WebViewer = (() => {
     if (!ready() || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
     stopFling();
+    if (img.classList.contains('is-animating')) settle(); // 움직이는 중에 잡으면 끝 모습에서 이어서
     try {
       stage.setPointerCapture(e.pointerId);
     } catch {
@@ -1345,6 +1366,8 @@ const WebViewer = (() => {
     gesture = null;
     lastTap = null;
     NW = 0;
+    layoutS = 0;
+    clearTimeout(settleTimer);
     img.classList.remove('is-ready', 'is-animating');
     img.removeAttribute('style');
     root.classList.remove('is-zoomed');

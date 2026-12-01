@@ -99,10 +99,9 @@ body.is-web {
 }
 
 .wv-img.is-animating {
-  transition:
-    transform 0.22s ease-out,
-    width 0.22s ease-out,
-    height 0.22s ease-out;
+  /* transform 하나만 (GPU에서 한 번에) — 크기는 끝난 뒤 스크립트가 맞춘다 */
+  transition: transform 0.22s ease-out;
+  will-change: transform;
 }
 
 .web-viewer.is-zoomed .wv-img {
