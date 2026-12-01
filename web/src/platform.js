@@ -9,6 +9,8 @@
 //     → 글 주소면 /api/resolve로 이미지를 찾고, 고른 채널의 등록 칸에 넣어 준다
 //   - 북마클릿: 휴대폰 브라우저에서 보던 글의 이미지를 모아 /#bm=… 으로 넘긴다 (멤버 공개 카페 글도 된다)
 //   - 설치: 홈 화면에 추가 안내, 서비스 워커
+//   - 뒤로 가기: 앱처럼 — 창(시트 · 전체화면 뷰어)은 뒤로 가기로 닫히고, 채널끼리 옮겨 다닌 건 쌓이지 않으며,
+//     목록으로 돌아오면 스크롤 · 펼친 그룹이 그대로 (아래 '화면 기록' 참고)
 //
 // 공용 모듈보다 먼저 불러와야 한다. (화면 코드는 함수 안에서만 DOM을 만진다)
 
@@ -409,10 +411,39 @@ const Platform = {
     const path = route.view === 'channel' ? '/' + route.channelId : '/';
     if (!this._routed) {
       this._routed = true;
-      history.replaceState({ path }, '', path);
-    } else if (location.pathname !== path) {
-      history.pushState({ path }, '', path);
+      history.replaceState({ path, depth: 0 }, '', path);
+      return;
     }
+    const cur = history.state || {};
+    if (cur.path === path && !cur.overlay) return;
+    const depth = cur.depth || 0;
+    // 창이 열린 채 화면을 옮기면 창 기록 자리를 새 화면이 쓴다 (안 그러면 뒤로 가기가 한 번 헛돈다)
+    // 채널 → 채널(그룹 멤버 옮겨 다니기)은 쌓지 않는다 → 뒤로 가기 한 번에 목록으로
+    // 목록은 맨 아래(depth 0)라 쌓지 않는다
+    const lateral = route.view === 'channel' && CHANNEL_PATH.test(cur.path || '');
+    if (cur.overlay || lateral || (route.view === 'picker' && depth === 0)) {
+      history.replaceState({ path, depth }, '', path);
+    } else {
+      PageHistory.saveScroll();
+      history.pushState({ path, depth: depth + 1 }, '', path);
+    }
+  },
+
+  /** 채널 화면 왼쪽 위 버튼: 목록에서 들어왔으면 뒤로 가기로 돌아간다 (새 기록을 쌓지 않는다) */
+  navigateUp() {
+    const st = history.state || {};
+    if ((st.depth || 0) > 0 && !st.overlay) {
+      history.back();
+      return true;
+    }
+    return false; // 채널 주소로 바로 들어왔다 → showPicker가 그 자리를 목록으로 바꾼다
+  },
+
+  overlayOpened(kind) {
+    PageHistory.openOverlay(kind);
+  },
+  overlayClosed(kind) {
+    PageHistory.closeOverlay(kind);
   },
 
   setTitle(name) {
@@ -457,17 +488,67 @@ const Platform = {
   },
 };
 
-// 뒤로/앞으로 가기: 뷰어가 열려 있으면 닫기만, 아니면 주소에 맞는 화면으로
+// ============================================================
+// 화면 기록 (뒤로 가기)
+// history.state = { path, depth, overlay?, scroll?, openGroups? }
+//   depth: 목록(0)에서 몇 번 들어왔나 — 0이면 그 아래는 앱 밖
+//   overlay: 'sheet' | 'viewer' — 창을 열 때 기록을 하나 쌓고, 뒤로 가기는 창만 닫는다
+// ============================================================
+
+history.scrollRestoration = 'manual';
+
+const isSheetOpen = () => document.getElementById('sheet')?.hidden === false;
+
+const PageHistory = {
+  /** 목록을 떠나기 전 스크롤 · 펼친 그룹을 지금 기록에 적어 둔다 */
+  saveScroll() {
+    if (!isPickerShown()) return;
+    const openGroups = [...document.querySelectorAll('#pickerView .group-card.open')].map((c) => c.dataset.groupId);
+    history.replaceState({ ...(history.state || {}), scroll: window.scrollY, openGroups }, '');
+  },
+
+  openOverlay(kind) {
+    const st = history.state || {};
+    if (st.overlay === kind) return; // 창 안에서 다른 창으로 바뀌었다
+    history.pushState({ path: st.path || location.pathname, depth: st.depth || 0, overlay: kind }, '');
+  },
+
+  /** 버튼 · 바깥 누르기로 닫았으면 창 기록을 되돌린다 */
+  closeOverlay(kind) {
+    if (history.state?.overlay === kind) history.back();
+  },
+
+  async restorePicker(st) {
+    await showPicker();
+    for (const id of st.openGroups || []) {
+      document.querySelector(`#pickerView .group-card[data-group-id="${CSS.escape(id)}"]:not(.open) .group-card-head`)?.click();
+    }
+    requestAnimationFrame(() => window.scrollTo(0, st.scroll || 0));
+  },
+};
+
+// 뒤로/앞으로 가기
 window.addEventListener('popstate', () => {
-  if (WebViewer.isOpen()) {
+  const st = history.state || {};
+  // 1) 열린 창이 있으면 그 창만 닫는다
+  if (WebViewer.isOpen() && st.overlay !== 'viewer') {
     WebViewer.hide();
     return;
   }
+  if (isSheetOpen() && st.overlay !== 'sheet') {
+    Sheet.close({ fromHistory: true });
+    return;
+  }
+  // 2) 앞으로 가기로 이미 닫힌 창의 기록에 왔다 → 창 표시를 지우고 그 화면으로 본다
+  if (st.overlay) history.replaceState({ ...st, overlay: undefined }, '');
+
+  // 3) 주소에 맞는 화면 — 이미 그 화면이면 다시 그리지 않는다
   const m = location.pathname.match(CHANNEL_PATH);
+  if (m ? isChannelShown() && currentChannelId === m[1].toLowerCase() : isPickerShown()) return;
   Platform._restoring = true;
   try {
-    if (m) openChannel(m[1], { keepWeek: true });
-    else showPicker();
+    if (m) openChannel(m[1].toLowerCase(), { keepWeek: true });
+    else PageHistory.restorePicker(st);
   } finally {
     Platform._restoring = false;
   }
@@ -825,14 +906,14 @@ const WebViewer = (() => {
 
   function close() {
     // 열 때 쌓은 기록을 되돌린다 → popstate에서 hide
-    if (history.state && history.state.viewer) history.back();
+    if (history.state?.overlay === 'viewer') history.back();
     else hide();
   }
 
   return {
     open(imageUrl, timetableId) {
       show(imageUrl);
-      history.pushState({ ...(history.state || {}), viewer: true }, '');
+      PageHistory.openOverlay('viewer');
       // 조회수 (기기당 10분에 한 번 — firebase-service.js)
       if (timetableId && typeof incrementViewCount === 'function') incrementViewCount(timetableId);
     },

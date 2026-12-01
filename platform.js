@@ -75,4 +75,13 @@ const Platform = {
 
   /** 시간표를 등록한 뒤 (웹앱은 공유받은 글의 카페 · 계정과 채널을 짝지어 기억한다) */
   afterUpload() {},
+
+  /** 채널 화면 왼쪽 위 버튼: 맡았으면 true (웹앱은 목록이 아래에 있으면 뒤로 가기로 돌아간다) */
+  navigateUp() {
+    return false;
+  },
+
+  /** 창(시트)이 열리고 닫힐 때 (웹앱은 뒤로 가기로 창이 닫히게 기록을 맞춘다) */
+  overlayOpened() {},
+  overlayClosed() {},
 };

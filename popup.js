@@ -111,7 +111,9 @@ function bindStaticListeners() {
   });
 
   // 채널 선택 화면
-  document.getElementById('backToPickerBtn').addEventListener('click', showPicker);
+  document.getElementById('backToPickerBtn').addEventListener('click', () => {
+    if (!Platform.navigateUp()) showPicker();
+  });
   document.getElementById('channelPinBtn').addEventListener('click', onChannelPinClick);
   document.getElementById('pickerSearch').addEventListener('submit', onPickerSearch);
   document.getElementById('pickerInput').addEventListener('input', applyPickerFilter);

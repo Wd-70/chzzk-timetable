@@ -84,15 +84,18 @@ const Sheet = {
     bodyEl.replaceChildren(body);
     this._onClose = onClose || null;
     sheet.hidden = false;
+    Platform.overlayOpened('sheet');
     const firstField = bodyEl.querySelector('input:not([type=radio]):not([type=checkbox]), textarea');
     if (firstField) firstField.focus();
   },
 
-  close() {
+  /** fromHistory: 뒤로 가기로 닫는 중 (기록은 이미 돌아갔다) */
+  close({ fromHistory = false } = {}) {
     const sheet = document.getElementById('sheet');
     if (sheet.hidden) return;
     sheet.hidden = true;
     document.getElementById('sheetBody').replaceChildren();
+    if (!fromHistory) Platform.overlayClosed('sheet');
     const cb = this._onClose;
     this._onClose = null;
     if (cb) cb();
