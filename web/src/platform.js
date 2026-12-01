@@ -735,6 +735,8 @@ function openBookmarkletSheet() {
       ['주소창을 누르고 ', '시간표등록', '을 쳐요.'],
       ['★ 표시가 붙은 ', '북마크 줄', '을 눌러요. 엔터를 치면 검색이 되니 꼭 목록에서 눌러 주세요.'],
     ],
+    makeNote: '코드는 꼭 북마크의 URL 칸에 넣어 주세요. 주소창에 바로 붙여 넣으면 크롬이 검색어로 바꿔 버려요.',
+    useNote: '북마크 목록(⋮ → 북마크)에서 누르면 실행되지 않아요. 꼭 주소창에서 이름을 쳐서 눌러 주세요.',
   };
   const iphone = {
     make: [
@@ -749,7 +751,14 @@ function openBookmarkletSheet() {
   };
   const mine = ios ? iphone : android;
   body.append(el('h3', 'web-bm-h', '2. 북마크 만들기 (한 번만)'), stepList(mine.make));
+  if (mine.makeNote) body.appendChild(el('p', 'web-steps-note', mine.makeNote));
   body.append(el('h3', 'web-bm-h', '3. 등록할 때'), stepList(mine.use));
+  if (mine.useNote) body.appendChild(el('p', 'web-steps-note', mine.useNote));
+  if (!ios) {
+    body.appendChild(
+      el('p', 'web-steps-note', "삼성 인터넷에서는 북마클릿이 실행되지 않아요. 크롬으로 열거나, 시간표 이미지를 길게 눌러 '이미지 주소 복사'한 뒤 이 앱을 열어 주세요. 멤버 공개 글도 돼요.")
+    );
+  }
   body.appendChild(el('p', 'web-steps-note', '글의 이미지를 골라 놓은 채로 이 화면이 열려요. 채널을 고르고 주차를 확인해 등록하면 끝이에요. 네이버 로그인 정보는 어디로도 보내지 않아요.'));
 
   const other = document.createElement('details');
