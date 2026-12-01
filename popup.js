@@ -161,6 +161,7 @@ function bindStaticListeners() {
   });
   document.getElementById('uploadBtn').addEventListener('click', handleUpload);
   document.getElementById('pasteBtn').addEventListener('click', handlePaste);
+  document.getElementById('imageUrlInput').addEventListener('input', () => updateUrlPreview());
   setupDirectUploadListeners();
 }
 
@@ -1065,10 +1066,78 @@ async function handlePaste() {
     }
     input.value = text;
     input.focus();
+    updateUrlPreview({ immediate: true });
   } catch (error) {
     console.error('클립보드 읽기 실패:', error);
     showToast('클립보드를 읽지 못했어요. 권한을 확인해 주세요.', { error: true });
   }
+}
+
+// 이미지 주소 미리보기 — 실제로 저장될 주소(정규화한 주소)를 그대로 불러와 본다.
+// 여기서 안 보이면 등록해도 안 보인다 (시간표 화면도 같은 no-referrer로 불러온다).
+let urlPreviewTimer = null;
+let urlPreviewSeq = 0;
+
+function updateUrlPreview({ immediate = false } = {}) {
+  clearTimeout(urlPreviewTimer);
+  if (!immediate) {
+    urlPreviewTimer = setTimeout(() => updateUrlPreview({ immediate: true }), 250);
+    return;
+  }
+  const box = document.getElementById('urlPreview');
+  const img = document.getElementById('urlPreviewImg');
+  const meta = document.getElementById('urlPreviewMeta');
+  const raw = document.getElementById('imageUrlInput').value.trim();
+  const seq = ++urlPreviewSeq;
+  img.onload = img.onerror = null;
+
+  if (!raw) {
+    box.hidden = true;
+    img.removeAttribute('src');
+    return;
+  }
+  const url = normalizeImageUrl(raw);
+  box.hidden = false;
+
+  // 웹앱: 카페 · X 글 주소면 글에서 이미지를 찾아 준다 (확장은 null)
+  const action = Platform.postLinkAction(raw);
+  if (action) {
+    box.dataset.state = 'post';
+    img.removeAttribute('src');
+    const btn = h('button', { class: 'url-preview-action', type: 'button' }, action.label);
+    btn.addEventListener('click', action.run);
+    meta.replaceChildren('이미지가 아니라 글 주소예요. ', btn);
+    return;
+  }
+
+  if (!isValidImageUrl(url)) {
+    box.dataset.state = 'error';
+    img.removeAttribute('src');
+    meta.textContent = /^http:\/\//i.test(raw) ? 'https:// 로 시작하는 주소만 등록할 수 있어요.' : '이미지 주소(https://…)를 넣어 주세요.';
+    return;
+  }
+
+  box.dataset.state = 'loading';
+  meta.textContent = '미리보기 불러오는 중…';
+  img.onload = () => {
+    if (seq !== urlPreviewSeq) return;
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const host = new URL(url).hostname;
+    if (Math.max(w, h) < 300) {
+      box.dataset.state = 'warn';
+      meta.textContent = `이미지가 아주 작아요 (${w}×${h}). 시간표 이미지가 맞나요?`;
+    } else {
+      box.dataset.state = 'ok';
+      meta.textContent = `${w}×${h} · ${host}`;
+    }
+  };
+  img.onerror = () => {
+    if (seq !== urlPreviewSeq) return;
+    box.dataset.state = 'error';
+    meta.textContent = "이미지를 불러올 수 없어요. 글 주소가 아니라, 이미지를 길게 누르거나 우클릭해서 '이미지 주소 복사'한 주소인지 확인해 주세요.";
+  };
+  img.src = url;
 }
 
 // 이미지 URL 정규화: query string / fragment 제거
@@ -1121,6 +1190,7 @@ async function handleUpload() {
 
     showToast('시간표를 등록했어요!');
     input.value = '';
+    updateUrlPreview({ immediate: true });
     clearStagedImage();
     await loadTimetables();
   } catch (error) {

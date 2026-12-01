@@ -1319,6 +1319,71 @@ kbd {
   font: 600 11px/1.4 ui-monospace, Consolas, monospace;
 }
 
+/* 이미지 주소 미리보기 */
+.url-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.url-preview-frame {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.url-preview-frame img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+}
+
+/* 불러오는 동안 이전 이미지가 남아 보이지 않게 */
+.url-preview[data-state="loading"] .url-preview-frame img {
+  visibility: hidden;
+}
+
+.url-preview[data-state="error"] .url-preview-frame,
+.url-preview[data-state="post"] .url-preview-frame {
+  display: none;
+}
+
+.url-preview-action {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.url-preview[data-state="post"] .url-preview-meta {
+  color: var(--text-2);
+  word-break: keep-all;
+}
+
+.url-preview-meta {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+  word-break: break-all;
+}
+
+.url-preview[data-state="warn"] .url-preview-meta {
+  color: #ffc861;
+}
+
+.url-preview[data-state="error"] .url-preview-meta {
+  color: var(--danger);
+  word-break: keep-all;
+}
+
 .staged-preview {
   display: flex;
   align-items: center;

@@ -67,4 +67,9 @@ const Platform = {
   handlePickerInput() {
     return false;
   },
+
+  /** 등록 칸에 글 주소를 넣었을 때 내놓을 동작 (웹앱은 '이 글에서 이미지 찾기') */
+  postLinkAction() {
+    return null;
+  },
 };

@@ -249,7 +249,7 @@ function fillUploadFromShare({ resolved = false } = {}) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
   document.getElementById('uploadSection')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const more = (pending.images?.length || 1) > 1 && resolved ? ` (글의 이미지 ${pending.images.length}장 중 첫 장)` : '';
-  showToast(`공유한 이미지를 넣어 두었어요${more}. 주차를 확인하고 등록하세요.`, { duration: 4000 });
+  showToast(`이미지를 넣어 두었어요${more}. 주차를 확인하고 등록하세요.`, { duration: 4000 });
 }
 
 // /share로 들어왔으면 지금 한 번만 읽어 둔다 (주소는 곧 / 또는 /채널ID로 바뀐다)
@@ -305,6 +305,21 @@ const Platform = {
   /** 선택 화면 검색창에서 Enter: 이미지 · 카페 · X 주소면 공유받기로 넘긴다 */
   handlePickerInput(value) {
     return takePastedLink(value);
+  },
+
+  /** 등록 칸에 카페 · X 글 주소를 넣었으면: 글에서 이미지를 찾아 그 칸을 채운다 */
+  postLinkAction(raw) {
+    const parsed = parseShare(new URLSearchParams({ text: String(raw || '') }));
+    if (parsed.image || parsed.chzzk || !parsed.page || !isResolvablePost(parsed.page)) return null;
+    return {
+      label: '이 글에서 이미지 찾기',
+      run: () => {
+        const input = document.getElementById('imageUrlInput');
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        ShareFlow.start(parsed);
+      },
+    };
   },
 
   afterPicker() {
