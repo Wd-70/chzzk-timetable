@@ -956,6 +956,7 @@ function stepList(steps) {
 function openBookmarkletSheet() {
   const code = bookmarkletCode();
   const ios = isIOS();
+  const app = isStandalone(); // 홈 화면에 설치한 앱 안: 브라우저 메뉴 · 북마크가 없다
   const body = el('div', 'web-bm');
   body.appendChild(
     el('p', 'web-bm-lead', `카페 글을 ${ios ? '사파리' : '크롬'}에서 보다가 북마크 하나만 누르면, 그 글의 이미지를 가지고 여기로 와요. 로그인한 화면을 그대로 읽어서 멤버 공개 글도 돼요.`)
@@ -982,7 +983,9 @@ function openBookmarkletSheet() {
 
   const android = {
     make: [
-      ['이 페이지에서 ', '⋮ 메뉴 → ☆', '를 눌러 북마크해요.'],
+      app
+        ? ['크롬 앱을 따로 열고 아무 페이지(예: naver.com)에서 ', '⋮ 메뉴 → ☆', '를 눌러 북마크해요. 이 앱 안에서는 북마크를 만들 수 없어요.']
+        : ['이 페이지에서 ', '⋮ 메뉴 → ☆', '를 눌러 북마크해요.'],
       ['아래에 잠깐 뜨는 ', '수정', '을 눌러요. (놓쳤으면 ⋮ → 북마크에서 방금 만든 것을 길게 눌러 수정)'],
       ['이름은 ', '시간표등록', ', URL 칸은 모두 지우고 복사한 코드를 붙여 넣어요.'],
     ],
@@ -996,7 +999,9 @@ function openBookmarkletSheet() {
   };
   const iphone = {
     make: [
-      ['이 페이지에서 ', '공유 → 책갈피 추가', '로 저장해요.'],
+      app
+        ? ['사파리를 따로 열고 아무 페이지에서 ', '공유 → 책갈피 추가', '로 저장해요. 이 앱 안에서는 책갈피를 만들 수 없어요.']
+        : ['이 페이지에서 ', '공유 → 책갈피 추가', '로 저장해요.'],
       ['책갈피 목록(📖)에서 ', '편집', '을 누르고 방금 만든 책갈피를 열어요.'],
       ['이름은 ', '시간표등록', ', 주소는 모두 지우고 복사한 코드를 붙여 넣어요.'],
     ],
@@ -1015,7 +1020,12 @@ function openBookmarkletSheet() {
       el('p', 'web-steps-note', "삼성 인터넷에서는 북마클릿이 실행되지 않아요. 크롬으로 열거나, 시간표 이미지를 길게 눌러 '이미지 주소 복사'한 뒤 이 앱을 열어 주세요. 멤버 공개 글도 돼요.")
     );
   }
-  body.appendChild(el('p', 'web-steps-note', '글의 이미지를 골라 놓은 채로 이 화면이 열려요. 채널을 고르고 주차를 확인해 등록하면 끝이에요. 네이버 로그인 정보는 어디로도 보내지 않아요.'));
+  const done = app
+    ? ios
+      ? '사파리 탭에 치지직 시간표가 열리고 글의 이미지가 골라져 있어요. 사파리와 홈 화면 앱은 계정 · 최근 본 채널이 따로예요.'
+      : '설치한 앱이 아니라 크롬 탭에 치지직 시간표가 열리고, 글의 이미지가 골라져 있어요. 계정 · 최근 본 채널은 앱과 같아요.'
+    : '글의 이미지를 골라 놓은 채로 이 화면이 열려요.';
+  body.appendChild(el('p', 'web-steps-note', done + ' 채널을 고르고 주차를 확인해 등록하면 끝이에요. 네이버 로그인 정보는 어디로도 보내지 않아요.'));
 
   const other = document.createElement('details');
   other.className = 'web-bm-other';
