@@ -100,6 +100,8 @@ body.is-web {
 /* 두 번 탭: 화면을 남김없이 채우는 크기 (너비 · 높이는 스크립트가 px로) → 끌어서 옮겨 보기 */
 .web-viewer.is-zoomed .wv-stage {
   display: block;
+  /* 가운데 정렬이 남아 있으면 넘친 왼쪽(위쪽) 절반이 스크롤로 닿지 않는다 */
+  place-items: start;
   padding: 0;
   cursor: grab;
 }
