@@ -334,6 +334,13 @@ async function onPickerSearch(e) {
   const submit = e.target.querySelector('button[type=submit]');
   errorEl.hidden = true;
 
+  // 웹앱: 이미지 · 카페 · X 주소는 공유받기로 (확장에서는 항상 false)
+  if (Platform.handlePickerInput(input.value)) {
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    return;
+  }
+
   // 채널 이름이면 검색 결과에서 고른다 (결과가 아직 없으면 Enter와 같은 흐름)
   if (pickerSearch?.isSearching()) {
     if (!pickerSearch.pickBest()) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));

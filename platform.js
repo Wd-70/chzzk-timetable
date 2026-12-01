@@ -62,4 +62,9 @@ const Platform = {
   /** 채널 화면 · 선택 화면을 다 그린 뒤 (웹앱은 공유받은 이미지를 등록 칸에 넣는다) */
   afterChannelOpen() {},
   afterPicker() {},
+
+  /** 선택 화면 검색창 Enter를 대신 맡았으면 true (웹앱은 이미지 · 카페 · X 주소를 공유받기로) */
+  handlePickerInput() {
+    return false;
+  },
 };

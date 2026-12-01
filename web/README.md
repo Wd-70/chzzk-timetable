@@ -23,7 +23,9 @@
 - 공유받기(`share_target`, 설치한 안드로이드만): 카페 · X 앱의 '공유 → 치지직 시간표'가 `/share?title&text&url`로 들어온다.
   - 이미지 주소가 있으면 → 채널을 고르면 그 채널 화면의 등록 칸에 넣어 준다 (`Platform.afterChannelOpen`)
   - 치지직 주소면 → 그 채널을 연다
-  - 글 주소뿐이면 → '이미지 주소 복사 → 붙여넣기' 안내
+  - 카페 · X 글 주소면 → `/api/resolve`가 글을 읽어 이미지를 찾는다. 여러 장이면 고르고, 글에 치지직 채널 링크가 있으면 '그 채널에 등록' 버튼
+  - 카페 멤버 공개 글처럼 읽을 수 없으면 → '이미지 주소 복사 → 붙여넣기' 안내
+  - 선택 화면 검색창에 이미지 · 카페 · X 주소를 붙여 넣어도 같은 흐름 (네이버 앱처럼 공유가 안 되는 곳용)
   - 공유받은 값은 탭을 닫을 때까지 `sessionStorage`에만 둔다
 
 ## 폴더
@@ -32,6 +34,7 @@
 web/
 ├─ src/                 웹 전용 파일 (platform.js · web.css · sw.js · manifest · icons/ · _headers)
 ├─ functions/api/chzzk/ 치지직 중계 — 허용한 4개 경로만, 엣지 캐시
+├─ functions/api/resolve.js 글 주소 → 이미지 (X syndication · 카페 글 API · naver.me만 읽음)
 ├─ build.mjs            popup.html → index.html + 공용 모듈 복사 → dist/
 └─ wrangler.toml
 ```
