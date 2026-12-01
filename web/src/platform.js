@@ -641,6 +641,16 @@ const Tabs = {
   },
 };
 
+function arrowBackIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'ic');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M19 12H5M12 19l-7-7 7-7');
+  svg.appendChild(path);
+  return svg;
+}
+
 /** 더보기 탭 내용 (선택 화면 안에 둔다) */
 function buildMoreSection() {
   const sec = el('div', 'web-more');
@@ -1113,6 +1123,13 @@ document.addEventListener('DOMContentLoaded', () => {
   Tabs.build();
   buildMoreSection();
   Tabs.apply();
+  // 채널 화면 왼쪽 위: 하단 탭이 있는 웹에서는 '목록 보기'(네모 4개)보다 '뒤로'(←)가 맞다 (확장은 그대로)
+  const up = document.getElementById('backToPickerBtn');
+  if (up) {
+    up.title = '뒤로';
+    up.setAttribute('aria-label', '뒤로');
+    up.querySelector('svg')?.replaceWith(arrowBackIcon());
+  }
   document.getElementById('webClipBtn')?.addEventListener('click', () => Clip.manualCheck());
   document.getElementById('bookmarkletLink')?.addEventListener('click', (e) => {
     e.preventDefault();
