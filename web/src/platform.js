@@ -1049,8 +1049,9 @@ function openBookmarkletSheet() {
 
 // ============================================================
 // 시간표 전체화면 뷰어
-// - 화면에 맞춰 보여 주고, 두 번 탭하면 세로를 꽉 채워 좌우로 넘겨 본다 (가로 시간표용)
-// - 핀치 줌은 브라우저 기본 동작
+// - 처음엔 화면 안에 다 보이게, 두 번 탭하면 화면을 꽉 채우는 크기로 (탭한 곳을 중심으로)
+//   가로로 긴 이미지는 높이에, 세로로 긴 이미지는 너비에 맞춰 남는 쪽 없이 채우고, 끌어서 옮겨 본다
+// - 옮겨 보기는 브라우저 스크롤 그대로 (관성 스크롤 · 핀치 줌은 브라우저 기본 동작)
 // - 뒤로 가기로 닫힌다
 // ============================================================
 
@@ -1066,7 +1067,7 @@ const WebViewer = (() => {
     root.innerHTML = `
       <div class="wv-stage"><img class="wv-img" alt="시간표" referrerpolicy="no-referrer" /></div>
       <div class="wv-bar">
-        <span class="wv-hint">두 번 탭해서 확대</span>
+        <span class="wv-hint"></span>
         <a class="wv-btn wv-orig" target="_blank" rel="noopener noreferrer">원본</a>
         <button class="wv-btn wv-close" type="button" aria-label="닫기"><svg class="ic"><use href="#i-x" /></svg></button>
       </div>`;
@@ -1076,15 +1077,104 @@ const WebViewer = (() => {
     root.querySelector('.wv-stage').addEventListener('click', (e) => {
       if (e.target === e.currentTarget) close(); // 이미지 바깥 탭
     });
-    img.addEventListener('dblclick', () => root.classList.toggle('is-zoomed'));
+    // 두 번 탭은 click 두 번으로 직접 잰다 — 확대해서 스크롤되는 상태에선 브라우저가 dblclick을 안 보낼 때가 있다
+    let lastTap = null;
+    let toggledAt = -Infinity;
+    const toggle = (e) => {
+      toggledAt = e.timeStamp;
+      setZoomed(!zoomed, e);
+    };
+    img.addEventListener('click', (e) => {
+      if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
+        lastTap = null;
+        toggle(e);
+      } else {
+        lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+      }
+    });
+    // 브라우저가 dblclick을 보내 줬는데 위에서 못 잡았을 때만 (같은 두 번 탭으로 두 번 바뀌지 않게)
+    img.addEventListener('dblclick', (e) => {
+      if (e.timeStamp - toggledAt > 500) toggle(e);
+    });
+    window.addEventListener('resize', () => {
+      if (open && zoomed) layoutZoomed();
+    });
+    bindMouseDrag(root.querySelector('.wv-stage'));
     if (typeof guardTimetableImage === 'function') {
       guardTimetableImage(img, { mode: 'block', detail: () => '원본이 지워졌거나 주소가 바뀌었을 수 있어요.' });
     }
   }
 
+  let zoomed = false;
+
+  /** 화면을 남김없이 채우는 배율 (가로로 긴 이미지는 높이, 세로로 긴 이미지는 너비에 맞는다) */
+  function fillScale(stage) {
+    return Math.max(stage.clientWidth / img.naturalWidth, stage.clientHeight / img.naturalHeight);
+  }
+
+  function layoutZoomed() {
+    const s = fillScale(root.querySelector('.wv-stage'));
+    img.style.width = `${Math.round(img.naturalWidth * s)}px`;
+    img.style.height = `${Math.round(img.naturalHeight * s)}px`;
+  }
+
+  /** e: 두 번 탭한 위치 — 확대한 뒤에도 그 자리가 손가락 아래에 오게 스크롤한다 */
+  function setZoomed(on, e = null) {
+    const stage = root.querySelector('.wv-stage');
+    if (on && !img.naturalWidth) return; // 아직 못 불러왔거나 깨진 이미지
+    let fx = 0.5;
+    let fy = 0.5;
+    let px = stage.clientWidth / 2;
+    let py = stage.clientHeight / 2;
+    if (on && e) {
+      const r = img.getBoundingClientRect();
+      const sr = stage.getBoundingClientRect();
+      fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      fy = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      px = e.clientX - sr.left;
+      py = e.clientY - sr.top;
+    }
+    zoomed = on;
+    root.classList.toggle('is-zoomed', on);
+    root.querySelector('.wv-hint').textContent = on ? '끌어서 옮겨 보기 · 두 번 탭하면 전체' : '두 번 탭해서 크게';
+    if (on) {
+      layoutZoomed();
+      stage.scrollLeft = fx * img.offsetWidth - px;
+      stage.scrollTop = fy * img.offsetHeight - py;
+    } else {
+      img.style.width = '';
+      img.style.height = '';
+      stage.scrollLeft = 0;
+      stage.scrollTop = 0;
+    }
+  }
+
+  /** PC 웹: 마우스로 끌어서 옮기기 (터치는 브라우저 스크롤이 맡는다) */
+  function bindMouseDrag(stage) {
+    let drag = null;
+    stage.addEventListener('pointerdown', (e) => {
+      if (!zoomed || e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop };
+      stage.setPointerCapture(e.pointerId);
+      stage.classList.add('is-dragging');
+      e.preventDefault();
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      stage.scrollLeft = drag.left - (e.clientX - drag.x);
+      stage.scrollTop = drag.top - (e.clientY - drag.y);
+    });
+    const end = () => {
+      drag = null;
+      stage.classList.remove('is-dragging');
+    };
+    stage.addEventListener('pointerup', end);
+    stage.addEventListener('pointercancel', end);
+  }
+
   function show(imageUrl) {
     if (!root) build();
-    root.classList.remove('is-zoomed');
+    setZoomed(false);
     img.src = imageUrl;
     root.querySelector('.wv-orig').href = imageUrl;
     root.hidden = false;

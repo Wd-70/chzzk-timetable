@@ -72,9 +72,19 @@ body.is-web {
   flex: 1;
   min-height: 0;
   display: grid;
+  /* 칸 크기를 화면에 고정해야 이미지의 max-height: 100%가 먹는다 (세로로 긴 이미지가 넘치지 않게) */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* 두 번 탭은 dblclick으로 받고(브라우저 두 번 탭 확대 끔), 끌기 · 핀치는 브라우저에 맡긴다 */
+  touch-action: manipulation;
   padding: env(safe-area-inset-top) 8px 0;
+}
+
+.wv-stage::-webkit-scrollbar {
+  display: none;
 }
 
 .wv-img {
@@ -83,19 +93,24 @@ body.is-web {
   max-height: 100%;
   object-fit: contain;
   border-radius: 6px;
-  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
-/* 두 번 탭: 세로를 꽉 채우고 좌우로 넘겨 보기 */
+/* 두 번 탭: 화면을 남김없이 채우는 크기 (너비 · 높이는 스크립트가 px로) → 끌어서 옮겨 보기 */
 .web-viewer.is-zoomed .wv-stage {
-  place-items: start;
+  display: block;
   padding: 0;
+  cursor: grab;
+}
+
+.web-viewer.is-zoomed .wv-stage.is-dragging {
+  cursor: grabbing;
 }
 
 .web-viewer.is-zoomed .wv-img {
   max-width: none;
   max-height: none;
-  height: 100%;
   border-radius: 0;
 }
 
