@@ -39,8 +39,8 @@
         "https://chzzk.naver.com/live/*",
         "https://chzzk.naver.com/*"
       ],
-      "js": ["content.js"],
-      "css": ["content.css"]
+      "js": ["timetable-modal.js", "content.js"],
+      "css": ["timetable-modal.css", "content.css"]
     }
   ],
   "content_security_policy": {

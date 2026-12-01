@@ -29,7 +29,7 @@ $files = @(
     "settings.html", "settings.js", "settings.css",
     "admin.html", "admin.js", "admin-service.js", "admin.css", "admin-config.js",
     "background.js",
-    "content.js", "content.css",
+    "content.js", "content.css", "timetable-modal.js", "timetable-modal.css",
     "external-upload.js", "external-upload.css",
     "channel-directory.js", "channel-search.js", "channel-search.css",
     "image-host.js",
