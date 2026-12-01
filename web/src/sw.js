@@ -2,7 +2,7 @@
 // 항상 네트워크를 먼저 쓰고(배포하면 바로 새 버전), 안 될 때만 캐시로 연다.
 // 치지직 중계(/api/)와 다른 도메인(Firestore, 이미지)은 건드리지 않는다.
 const CACHE = 'ctt-__BUILD__';
-const APP_PATH = /^\/(?:share\/?|(?:live\/)?[0-9a-f]{32}\/?|video\/\d+\/?)?$/i;
+const APP_PATH = /^\/(?:share\/?|groups\/?|more\/?|(?:live\/)?[0-9a-f]{32}\/?|video\/\d+\/?)?$/i;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.add('/')).then(() => self.skipWaiting()));

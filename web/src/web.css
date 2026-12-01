@@ -521,3 +521,143 @@ button.web-banner-link {
 .web-bm-other .web-steps {
   margin-top: 8px;
 }
+
+/* ---------- 하단 탭 ---------- */
+:root {
+  --tabbar-h: 58px;
+}
+
+.web-tabbar {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 30;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.web-tab {
+  flex: 1;
+  height: var(--tabbar-h);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.web-tab .ic {
+  width: 22px;
+  height: 22px;
+}
+
+.web-tab[aria-current='page'] {
+  color: var(--accent);
+}
+
+/* 탭에 가리지 않게 아래를 비운다 */
+.is-web .app {
+  padding-bottom: calc(24px + var(--tabbar-h) + env(safe-area-inset-bottom));
+}
+
+.is-web .toast {
+  bottom: calc(14px + var(--tabbar-h) + env(safe-area-inset-bottom));
+}
+
+.web-clipbar {
+  bottom: calc(10px + var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+}
+
+/* 아래쪽 링크 줄은 더보기 탭으로 옮겼다 */
+.is-web .footer {
+  display: none;
+}
+
+/* 탭마다 보여 줄 것 — 홈: 검색 · 최근 본 채널 / 그룹: 검색 · 그룹 / 더보기: 더보기 목록 */
+.is-web[data-tab='home'] #pickerGroupsSection,
+.is-web[data-tab='home'] #pickerNewGroupBtn,
+.is-web[data-tab='groups'] .picker-hero,
+.is-web[data-tab='groups'] #recentSection,
+.is-web[data-tab='groups'] #webShareBanner,
+.is-web[data-tab='groups'] #webInstallCard,
+.is-web[data-tab='more'] #pickerView > :not(#webMoreSection),
+.is-web:not([data-tab='more']) #webMoreSection {
+  display: none !important;
+}
+
+.is-web[data-tab='groups'] #pickerView {
+  padding-top: 8px;
+}
+
+/* ---------- 더보기 ---------- */
+.web-more {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.web-more-group {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius, 14px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.web-more-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+}
+
+.web-more-row + .web-more-row {
+  border-top: 1px solid var(--line);
+}
+
+.web-more-row:active {
+  background: var(--surface-2);
+}
+
+.web-more-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.web-more-text strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.web-more-text span {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.web-more-row .chev {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+
+.web-more .made-by {
+  margin-top: 6px;
+}

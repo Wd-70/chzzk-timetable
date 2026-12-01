@@ -11,6 +11,7 @@
 //   - 설치: 홈 화면에 추가 안내, 서비스 워커
 //   - 뒤로 가기: 앱처럼 — 창(시트 · 전체화면 뷰어)은 뒤로 가기로 닫히고, 채널끼리 옮겨 다닌 건 쌓이지 않으며,
 //     목록으로 돌아오면 스크롤 · 펼친 그룹이 그대로 (아래 '화면 기록' 참고)
+//   - 하단 탭: 홈(/) · 그룹(/groups) · 더보기(/more) — 선택 화면을 셋으로 나눠 보여 준다 (아래 '하단 탭')
 //
 // 공용 모듈보다 먼저 불러와야 한다. (화면 코드는 함수 안에서만 DOM을 만진다)
 
@@ -211,7 +212,10 @@ const ShareFlow = {
   /** 지금 화면에 맞춰 반영: 선택 화면이면 안내 띠, 채널 화면이면 등록 칸 */
   refresh({ resolved = false } = {}) {
     if (isChannelShown()) fillUploadFromShare({ resolved });
-    else ShareBanner.render(PendingShare.get());
+    else {
+      if (isPickerShown() && Tabs.current !== 'home') Tabs.select('home'); // 안내 띠는 홈 탭에 있다
+      ShareBanner.render(PendingShare.get());
+    }
   },
 
   pick(url) {
@@ -408,7 +412,7 @@ const Platform = {
 
   onRoute(route) {
     if (this._restoring) return;
-    const path = route.view === 'channel' ? '/' + route.channelId : '/';
+    const path = route.view === 'channel' ? '/' + route.channelId : TAB_PATHS[Tabs.current];
     if (!this._routed) {
       this._routed = true;
       history.replaceState({ path, depth: 0 }, '', path);
@@ -481,6 +485,7 @@ const Platform = {
   },
 
   afterPicker() {
+    Tabs.apply();
     ShareBanner.render(PendingShare.get());
     InstallCard.render();
     ClipButton.render();
@@ -519,13 +524,172 @@ const PageHistory = {
   },
 
   async restorePicker(st) {
+    Tabs.current = tabFromPath(location.pathname);
     await showPicker();
     for (const id of st.openGroups || []) {
       document.querySelector(`#pickerView .group-card[data-group-id="${CSS.escape(id)}"]:not(.open) .group-card-head`)?.click();
     }
     requestAnimationFrame(() => window.scrollTo(0, st.scroll || 0));
+    Tabs.runPending();
   },
 };
+
+// ============================================================
+// 하단 탭 — 홈(검색 · 최근 본 채널) · 그룹 · 더보기(내 계정 · 카페 글 바로 등록 · 설치 · 개인정보 · 후원)
+// 선택 화면 하나를 body[data-tab]에 따라 나눠 보여 준다 (web.css). 채널 화면에서도 탭은 보인다.
+// 기록: 홈 = 맨 아래(depth 0). 홈 → 다른 탭은 하나 쌓고, 다른 탭끼리는 바꿔 쓴다
+//       → 홈이 아닌 탭에서 뒤로 가기 = 홈, 홈에서 뒤로 가기 = 앱 밖
+// ============================================================
+
+const TAB_PATHS = { home: '/', groups: '/groups', more: '/more' };
+
+function tabFromPath(path) {
+  const p = String(path || '').replace(/\/+$/, '');
+  return p === '/groups' ? 'groups' : p === '/more' ? 'more' : 'home';
+}
+
+const Tabs = {
+  current: tabFromPath(location.pathname),
+  _pending: null,
+
+  apply() {
+    document.body.dataset.tab = this.current;
+    document.querySelectorAll('#webTabbar [data-tab]').forEach((b) => {
+      if (b.dataset.tab === this.current) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    // 그룹 탭에서는 그룹을 다 보여 준다
+    if (this.current === 'groups' && !groupsExpanded) {
+      groupsExpanded = true;
+      if (isPickerShown()) applyPickerFilter();
+    }
+  },
+
+  select(tab) {
+    const st = history.state || {};
+    const depth = st.depth || 0;
+
+    // 채널 화면에서: 들어온 탭이면 뒤로 가기, 다른 탭이면 맨 아래까지 돌아간 뒤 그 탭으로
+    if (isChannelShown()) {
+      if (tab === this.current && depth > 0) {
+        history.back();
+      } else if (depth > 0) {
+        this._pending = tab;
+        history.go(-depth);
+      } else {
+        this.current = tab; // 채널 주소로 바로 들어왔다 → 그 자리를 탭 화면으로
+        showPicker();
+      }
+      return;
+    }
+    if (!isPickerShown()) return;
+
+    if (tab === this.current) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (tab === 'home') {
+      if (depth > 0) {
+        history.back(); // popstate가 홈을 되살린다 (스크롤까지)
+        return;
+      }
+      history.replaceState({ path: '/', depth: 0 }, '', '/');
+    } else if (this.current === 'home') {
+      PageHistory.saveScroll();
+      history.pushState({ path: TAB_PATHS[tab], depth: depth + 1 }, '', TAB_PATHS[tab]);
+    } else {
+      history.replaceState({ path: TAB_PATHS[tab], depth }, '', TAB_PATHS[tab]);
+    }
+    this.current = tab;
+    this.apply();
+    window.scrollTo(0, 0);
+  },
+
+  /** history.go(-n)으로 돌아온 뒤 가려던 탭 */
+  runPending() {
+    const tab = this._pending;
+    this._pending = null;
+    if (tab && tab !== this.current) this.select(tab);
+  },
+
+  build() {
+    const bar = el('nav', 'web-tabbar');
+    bar.id = 'webTabbar';
+    bar.setAttribute('aria-label', '메뉴');
+    const homeIcon = () => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'ic');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z');
+      svg.appendChild(path);
+      return svg;
+    };
+    for (const [tab, label, icon] of [
+      ['home', '홈', homeIcon()],
+      ['groups', '그룹', iconEl('i-users')],
+      ['more', '더보기', iconEl('i-more')],
+    ]) {
+      const b = el('button', 'web-tab');
+      b.type = 'button';
+      b.dataset.tab = tab;
+      b.append(icon, el('span', '', label));
+      b.addEventListener('click', () => this.select(tab));
+      bar.appendChild(b);
+    }
+    document.body.appendChild(bar);
+  },
+};
+
+/** 더보기 탭 내용 (선택 화면 안에 둔다) */
+function buildMoreSection() {
+  const sec = el('div', 'web-more');
+  sec.id = 'webMoreSection';
+
+  const row = (title, desc, onClick, { href } = {}) => {
+    const r = el(href ? 'a' : 'button', 'web-more-row');
+    if (href) {
+      r.href = href;
+      r.target = '_blank';
+      r.rel = 'noopener';
+    } else {
+      r.type = 'button';
+      r.addEventListener('click', onClick);
+    }
+    const text = el('span', 'web-more-text');
+    text.append(el('strong', '', title));
+    if (desc) text.append(el('span', '', desc));
+    r.append(text, iconEl('i-next'));
+    r.lastChild.classList.add('chev');
+    return r;
+  };
+
+  const main = el('div', 'web-more-group');
+  main.append(
+    row('내 계정', '이 기기의 계정 ID · 새 계정 만들기', () => document.getElementById('backupCodeLink')?.click()),
+    row('카페 글 바로 등록', '크롬에서 보던 카페 글의 시간표를 북마크 하나로 등록', () => openBookmarkletSheet())
+  );
+  if (!isStandalone()) {
+    main.append(
+      row('홈 화면에 추가', '앱처럼 바로 열기', async () => {
+        if (deferredInstall && !isIOS()) {
+          deferredInstall.prompt();
+          await deferredInstall.userChoice;
+          deferredInstall = null;
+        } else if (isIOS()) {
+          openIOSInstallSheet();
+        } else {
+          showToast("브라우저 메뉴(⋮)에서 '홈 화면에 추가'를 눌러 주세요.", { duration: 3500 });
+        }
+      })
+    );
+  }
+  const etc = el('div', 'web-more-group');
+  etc.append(row('개인정보처리방침', '', null, { href: '/privacy.html' }), row('☕ 후원하기', '', null, { href: 'https://buymeacoffee.com/wd70' }));
+
+  sec.append(main, etc, el('p', 'made-by', 'Made by Wd-70'));
+  document.getElementById('pickerView')?.appendChild(sec);
+}
 
 // 뒤로/앞으로 가기
 window.addEventListener('popstate', () => {
@@ -544,7 +708,18 @@ window.addEventListener('popstate', () => {
 
   // 3) 주소에 맞는 화면 — 이미 그 화면이면 다시 그리지 않는다
   const m = location.pathname.match(CHANNEL_PATH);
-  if (m ? isChannelShown() && currentChannelId === m[1].toLowerCase() : isPickerShown()) return;
+  if (m && isChannelShown() && currentChannelId === m[1].toLowerCase()) return;
+  if (!m && isPickerShown()) {
+    // 선택 화면 안에서 탭만 바뀌었다
+    const tab = tabFromPath(location.pathname);
+    if (tab !== Tabs.current) {
+      Tabs.current = tab;
+      Tabs.apply();
+      requestAnimationFrame(() => window.scrollTo(0, st.scroll || 0));
+    }
+    Tabs.runPending();
+    return;
+  }
   Platform._restoring = true;
   try {
     if (m) openChannel(m[1].toLowerCase(), { keepWeek: true });
@@ -925,6 +1100,9 @@ const WebViewer = (() => {
 // 웹에서만 보이는 안내 + 서비스 워커 (설치 · 오프라인 실행)
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.web-only').forEach((node) => (node.hidden = false));
+  Tabs.build();
+  buildMoreSection();
+  Tabs.apply();
   document.getElementById('webClipBtn')?.addEventListener('click', () => Clip.manualCheck());
   document.getElementById('bookmarkletLink')?.addEventListener('click', (e) => {
     e.preventDefault();
