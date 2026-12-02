@@ -17,7 +17,7 @@ Chrome 웹 스토어 개발자 대시보드에서 **기존 항목의 새 버전*
 
 | 대시보드 항목 | 내용 |
 |---|---|
-| 설명 | `docs/STORE_DESCRIPTION.txt` 전체를 붙여 넣기 (맨 위 "🆕 2.1 업데이트"의 첫 항목이 휴대폰 웹 버전, 2.0 내용은 "📌 2.0에서 바뀐 점"으로 아래에) |
+| 설명 | `docs/STORE_DESCRIPTION.txt` 전체를 붙여 넣기 (맨 위 "🆕 2.1 업데이트"는 휴대폰 웹 버전 + 그 밖의 변화 세 줄, 2.0은 "📌 지난 업데이트 (2.0)" 세 줄로 줄임) |
 | 요약(짧은 설명) | 변경 없음 (매니페스트 `description`) |
 | 홈페이지 URL | `https://chzzk-timetable.pages.dev` (매니페스트 `homepage_url`과 같음) |
 | 공식 URL | Search Console에서 `https://chzzk-timetable.pages.dev/` 소유 확인 후 목록에서 선택 (확인 파일은 `web/functions/google5d3bc5455c50cab7.html.js`가 응답) |
