@@ -209,6 +209,7 @@ const AdminData = {
         reportedBy: d.uid,
         reason: d.rsn || '',
         reportedAt: new Date(d.at),
+        handledAt: d.ht ? new Date(d.ht) : null, // 처리한 때 (이 기록을 남기기 전에 처리한 신고는 없음)
         status: d.st,
       };
     });
@@ -227,8 +228,9 @@ const AdminData = {
   async resolveReports(reportIds, timetableId, accept) {
     await ensureAuthenticated();
     const batch = db.batch();
+    const ht = Date.now();
     for (const id of reportIds) {
-      batch.update(db.collection('reports').doc(id), { st: accept ? 'a' : 'r' });
+      batch.update(db.collection('reports').doc(id), { st: accept ? 'a' : 'r', ht });
     }
     if (accept && timetableId) {
       batch.update(db.collection('timetables').doc(timetableId), { r: true });
@@ -241,7 +243,7 @@ const AdminData = {
     await ensureAuthenticated();
     const batch = db.batch();
     for (const id of reportIds) {
-      batch.update(db.collection('reports').doc(id), { st: 'p' });
+      batch.update(db.collection('reports').doc(id), { st: 'p', ht: null });
     }
     if (wasAccepted && timetableId) {
       batch.update(db.collection('timetables').doc(timetableId), { r: false });

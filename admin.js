@@ -55,6 +55,16 @@ function relTime(t) {
   return t ? getRelativeTime(t) : '-';
 }
 
+/** 날짜와 시각 (올해면 연도 생략) — 처리 내역에서 '언제'를 정확히 보여 줄 때 */
+function dateTime(t) {
+  if (!t) return '-';
+  const d = t instanceof Date ? t : new Date(t);
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = `${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}.`;
+  return `${year}${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function weekLabel(startCompact, endCompact) {
   return formatWeekRange(startCompact, endCompact);
 }
@@ -476,10 +486,15 @@ async function loadDoneInbox() {
     AdminData.listGroupReports('a', 50),
     AdminData.listGroupReports('r', 50),
   ]);
-  return [
-    ...[...ra, ...rr].map((r) => ({ kind: 'report', key: `report:${r.id}`, done: r, at: r.reportedAt.getTime() })),
-    ...[...ga, ...gr].map((g) => ({ kind: 'group', key: `group:${g.id}`, done: g, at: g.ht || g.at || 0 })),
+  const items = [
+    ...[...ra, ...rr].map((r) => ({ kind: 'report', key: `report:${r.id}`, done: r, uid: r.reportedBy, at: (r.handledAt || r.reportedAt).getTime() })),
+    ...[...ga, ...gr].map((g) => ({ kind: 'group', key: `group:${g.id}`, done: g, uid: g.uid, at: g.ht || g.at || 0 })),
   ].sort((a, b) => b.at - a.at);
+  // 같은 사람이 낸 신고 · 제보 수 (불러온 내역 안에서)
+  const perUser = new Map();
+  for (const i of items) if (i.uid) perUser.set(i.uid, (perUser.get(i.uid) || 0) + 1);
+  for (const i of items) i.sameUser = perUser.get(i.uid) || 0;
+  return items;
 }
 
 function renderInboxFilters() {
@@ -888,28 +903,76 @@ function renderGroupReportCard(item) {
 }
 
 // ---- 처리 내역 ----
-function renderDoneRow(item) {
-  const d = item.done;
-  if (item.kind === 'report') {
-    const t = d.timetable;
-    return h(
-      'div',
-      { class: 'card done-row' },
-      h('span', { class: 'done-thumb' }, t ? guardTimetableImage(h('img', { src: t.imageUrl, alt: '', loading: 'lazy' }), { mode: 'icon' }) : null),
-      h('span', { class: `pill ${d.status === 'a' ? 'pill-done-a' : 'pill-done-r'}` }, d.status === 'a' ? '신고 수락' : '신고 기각'),
-      h('div', { class: 'inbox-body' }, t ? channelEl(t.channelId, { size: 'sm' }) : h('span', { class: 'muted' }, '삭제된 시간표'), h('span', { class: 'meta-row' }, d.reason || '사유 없음')),
-      h('span', { class: 'meta-row' }, relTime(d.reportedAt))
-    );
-  }
-  const group = d.gid ? state.groupById.get(d.gid) : null;
+/** 처리 내역 오른쪽: 누가 · 언제 제보했고 언제 처리했는지 */
+function doneWhoWhen(item, reportedAt, handledAt) {
+  const line = (label, ...content) => h('span', { class: 'done-when-line' }, h('span', { class: 'done-when-label' }, label), ...content);
   return h(
     'div',
-    { class: 'card done-row' },
-    h('span', { class: `pill pill-${d.t}` }, GROUP_REPORT_TYPES[d.t] || d.t),
-    h('span', { class: `pill ${d.st === 'a' ? 'pill-done-a' : 'pill-done-r'}` }, d.st === 'a' ? (d.t === 'other' ? '처리 완료' : '반영') : '거절'),
-    h('div', { class: 'inbox-body' }, h('b', {}, d.t === 'new' ? d.nm || '새 그룹' : group?.name || d.gnm || '-'), d.note ? h('span', { class: 'meta-row' }, d.note) : null),
-    h('span', { class: 'meta-row' }, relTime(d.ht || d.at))
+    { class: 'done-when' },
+    line(
+      '제보',
+      h('span', { class: 'done-uid', title: item.uid || '' }, shortId(item.uid)),
+      item.sameUser > 1 ? h('span', { class: 'done-same', title: '불러온 처리 내역 안에서 같은 사람이 낸 신고 · 제보 수' }, `${item.sameUser}건`) : null,
+      h('span', { title: relTime(reportedAt) }, dateTime(reportedAt))
+    ),
+    line('처리', h('span', { title: handledAt ? relTime(handledAt) : '처리 시각을 기록하기 전에 처리한 항목이에요' }, handledAt ? dateTime(handledAt) : '기록 없음'))
   );
+}
+
+/** 처리 내역 한 줄 — 누르면 자세히 (채널 정보는 펼칠 때 불러온다) */
+function renderDoneRow(item) {
+  const d = item.done;
+  const isReport = item.kind === 'report';
+  const reportedAt = isReport ? d.reportedAt : d.at;
+  const handledAt = isReport ? d.handledAt : d.ht;
+  let head;
+  let detail;
+
+  if (isReport) {
+    const t = d.timetable;
+    head = [
+      h('span', { class: 'done-thumb' }, t ? guardTimetableImage(h('img', { src: t.imageUrl, alt: '', loading: 'lazy' }), { mode: 'icon' }) : null),
+      h('span', { class: `pill ${d.status === 'a' ? 'pill-done-a' : 'pill-done-r'}` }, d.status === 'a' ? '신고 수락' : '신고 기각'),
+      h('div', { class: 'inbox-body' }, t ? channelEl(t.channelId, { size: 'sm' }) : h('span', { class: 'muted' }, '삭제된 시간표'), h('span', { class: 'meta-row done-reason' }, d.reason || '사유 없음')),
+    ];
+    detail = () => [
+      t ? h('div', { class: 'done-detail-tt' }, thumbButton(t), timetableMeta(t)) : null,
+      diffRow('신고 사유', h('div', { class: 'other-desc' }, d.reason || '사유 없음')),
+      diffRow('제보한 사람', h('code', { class: 'done-uid-full' }, d.reportedBy || '-')),
+      diffRow('제보 · 처리', `${reportedAt.toLocaleString('ko-KR')} → ${handledAt ? handledAt.toLocaleString('ko-KR') : '처리 시각 기록 없음'}`),
+    ];
+  } else {
+    const group = d.gid ? state.groupById.get(d.gid) : null;
+    head = [
+      h('span', { class: `pill pill-${d.t}` }, GROUP_REPORT_TYPES[d.t] || d.t),
+      h('span', { class: `pill ${d.st === 'a' ? 'pill-done-a' : 'pill-done-r'}` }, d.st === 'a' ? (d.t === 'other' ? '처리 완료' : '반영') : '거절'),
+      h('div', { class: 'inbox-body' }, h('b', {}, d.t === 'new' ? d.nm || '새 그룹' : group?.name || d.gnm || (d.t === 'other' ? '그룹 지정 없음' : '-')), d.note ? h('span', { class: 'meta-row done-reason' }, d.note) : null),
+    ];
+    const chips = (ids) => h('div', { class: 'member-chips' }, (ids || []).map((id) => memberChip(id)));
+    detail = () => [
+      d.t === 'new' ? diffRow('멤버', chips(d.ch)) : null,
+      d.t === 'add' ? diffRow('추가 요청', chips(d.ch)) : null,
+      d.t === 'remove' ? diffRow('제외 요청', chips(d.ch)) : null,
+      d.t === 'rename' ? diffRow('이름', `${d.gnm || '-'} → ${d.nm || '-'}`) : null,
+      d.t === 'gone' ? diffRow('대상 그룹', d.gnm || '-') : null,
+      d.t === 'other' && (d.ch || []).length ? diffRow('관련 채널', chips(d.ch)) : null,
+      d.note ? diffRow(d.t === 'other' ? '상황' : '메모', h('div', { class: 'other-desc' }, d.note)) : null,
+      diffRow('제보한 사람', h('code', { class: 'done-uid-full' }, d.uid || '-')),
+      diffRow('제보 · 처리', `${new Date(d.at).toLocaleString('ko-KR')} → ${d.ht ? new Date(d.ht).toLocaleString('ko-KR') : '처리 시각 기록 없음'}`),
+    ];
+  }
+
+  const body = h('div', { class: 'done-detail diff' });
+  const row = h(
+    'details',
+    { class: 'card done-item' },
+    h('summary', { class: `done-row ${isReport ? '' : 'no-thumb'}`.trim() }, ...head, doneWhoWhen(item, reportedAt, handledAt)),
+    body
+  );
+  row.addEventListener('toggle', () => {
+    if (row.open && !body.childElementCount) body.append(...detail().filter(Boolean));
+  });
+  return row;
 }
 
 // ============================================================

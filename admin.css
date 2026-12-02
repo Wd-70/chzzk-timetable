@@ -933,12 +933,86 @@ button.group-tag:hover {
   margin-right: 6px;
 }
 
+.done-item {
+  padding: 0;
+}
+
 .done-row {
   display: grid;
   grid-template-columns: 56px auto 1fr auto;
   gap: 14px;
   align-items: center;
   padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.done-row::-webkit-details-marker {
+  display: none;
+}
+
+.done-row.no-thumb {
+  grid-template-columns: auto auto 1fr auto;
+}
+
+.done-item[open] > .done-row {
+  border-bottom: 1px solid var(--line);
+}
+
+.done-reason {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 오른쪽: 누가 · 언제 제보, 언제 처리 */
+.done-when {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.done-when-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.done-when-label {
+  color: var(--text-3);
+}
+
+.done-uid {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.done-same {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.done-detail {
+  padding: 12px 14px 14px;
+}
+
+.done-detail-tt {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.done-uid-full {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  user-select: all;
 }
 
 .done-thumb {
