@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>설정 · 치지직 시간표</title>
     <link rel="stylesheet" href="settings.css" />
-    <link rel="stylesheet" href="channel-search.css" />
   </head>
   <body>
     <!-- 아이콘 스프라이트 (팝업과 같은 선 아이콘) -->
@@ -26,6 +25,7 @@
       <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5" /><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" /></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></symbol>
       <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z" /></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
     </svg>
 
@@ -117,40 +117,24 @@
 
             <div class="sub" id="channelsCard">
               <div class="sub-head">
-                <h3>등록 창에 바로 보일 채널</h3>
+                <h3>등록 창의 채널 목록</h3>
               </div>
               <p class="sub-desc">
-                등록 창 맨 위에 버튼으로 보여서 한 번에 고를 수 있어요. 여기에 없는 채널도 등록 창에서 이름으로 검색해 등록할 수 있어요.
+                따로 관리하지 않아도 돼요. 시간표를 등록한 채널이 최근에 등록한 순서로 저절로 쌓여요.
+                자주 쓰는 채널은 등록 창에서 채널에 마우스를 올려 맨 앞에 고정하고, 필요 없는 채널은 빼면 돼요.
               </p>
-
-              <div class="search-wrap" id="addSearchSlot">
-                <span class="search-ic"><svg class="ic"><use href="#i-search" /></svg></span>
-                <input id="addChannelInput" type="text" placeholder="채널 추가 — 이름으로 검색하거나 치지직 주소 · 채널 ID" autocomplete="off" />
-                <button id="addChannelBtn" class="btn btn-accent" type="button"><svg class="ic"><use href="#i-plus" /></svg>추가</button>
+              <div class="badge-demo" aria-hidden="true">
+                <span class="demo-badge is-pinned"><span class="demo-pin"><svg class="ic"><use href="#i-star" /></svg></span><span class="demo-avatar"></span><span class="demo-name">고정한 채널</span></span>
+                <span class="demo-badge is-hover"><span class="demo-pin"><svg class="ic"><use href="#i-star" /></svg></span><span class="demo-remove"><svg class="ic"><use href="#i-x" /></svg></span><span class="demo-avatar"></span><span class="demo-name">마우스를 올리면</span></span>
+                <span class="demo-legend">
+                  <span><svg class="ic star"><use href="#i-star" /></svg>맨 앞에 고정</span>
+                  <span><svg class="ic"><use href="#i-x" /></svg>목록에서 빼기</span>
+                </span>
               </div>
-              <p id="addMessage" class="field-msg" hidden></p>
-
-              <div class="list-head">
-                <span class="list-title">직접 추가한 채널 <span class="count" id="manualCount"></span></span>
+              <div class="hidden-row" id="hiddenRow" hidden>
+                <span id="hiddenText"></span>
+                <button id="restoreAllHidden" class="btn btn-quiet btn-sm" type="button">모두 되돌리기</button>
               </div>
-              <div id="manualList" class="chips"></div>
-
-              <div class="list-head">
-                <span class="list-title">내가 시간표를 등록한 채널 <span class="count" id="autoCount"></span></span>
-                <button id="refreshAuto" class="btn btn-quiet btn-sm" type="button" title="내가 등록한 시간표에서 채널을 다시 모아요">
-                  <svg class="ic"><use href="#i-refresh" /></svg><span>다시 불러오기</span>
-                </button>
-              </div>
-              <p class="list-sub" id="autoSub">시간표를 등록하면 자동으로 채워져요. 필요 없는 채널은 숨길 수 있어요.</p>
-              <div id="autoList" class="chips"></div>
-
-              <details id="hiddenSection" class="hidden-section" hidden>
-                <summary><svg class="ic"><use href="#i-eye-off" /></svg>숨긴 채널 <span id="hiddenCount" class="count"></span><svg class="ic chev"><use href="#i-down" /></svg></summary>
-                <div class="hidden-body">
-                  <div id="hiddenList" class="chips"></div>
-                  <button id="restoreAllHidden" class="btn btn-quiet btn-sm" type="button">모두 다시 보이기</button>
-                </div>
-              </details>
             </div>
           </div>
         </div>
@@ -227,7 +211,6 @@
     <script src="image-host.js"></script>
     <script src="firebase-service.js"></script>
     <script src="channel-directory.js"></script>
-    <script src="channel-search.js"></script>
     <script src="settings.js"></script>
   </body>
 </html>

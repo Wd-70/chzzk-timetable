@@ -2,12 +2,11 @@
 //
 // 화면 구성
 //   치지직에서         — 라이브 화면 시간표 버튼 (팝업 아래 스위치와 같은 값)
-//   다른 사이트에서 등록 — 기능 켜기(모든 사이트 권한), 등록 창 여는 방법(조합키 · 우클릭), 등록 창에 바로 보일 채널
+//   다른 사이트에서 등록 — 기능 켜기(모든 사이트 권한), 등록 창 여는 방법(조합키 · 우클릭), 등록 창 채널 목록 안내
 //   관리자             — 이미지 직접 업로드 (FlareBridge 권한이 있는 관리자용 빌드에서만)
 // 모든 설정은 바꾸는 즉시 chrome.storage.local에 저장하고 토스트로 알린다.
 //
-// 의존: channel-directory.js(채널 목록), channel-search.js(이름 검색 · resolveChannel · parseChannelInput),
-//       utils.js(getChannelBasicInfo · getRelativeTime), image-host.js(직접 업로드 키)
+// 의존: channel-directory.js(등록 창 채널 목록), image-host.js(직접 업로드 키)
 
 const INJECT_KEY = "injectButtonEnabled";
 const EXTERNAL_TOGGLE_KEY = "externalUploadEnabled";
@@ -247,210 +246,21 @@ function renderMethods() {
 }
 
 // ============================================================
-// 등록 창에 바로 보일 채널 (channel-directory.js)
+// 등록 창의 채널 목록 — 관리는 등록 창에서 (★ 고정 · × 빼기). 여기서는 뺀 채널 되돌리기만
 // ============================================================
 
-let channelSearch = null;
-
 function initChannels() {
-  const input = $("addChannelInput");
-
-  channelSearch = attachChannelSearch(input, {
-    anchor: $("addSearchSlot"),
-    size: 6,
-    onPick: (c) => addChannel(c.id, c.name),
-    disabledReason: (c) => (currentListed.has(c.id) ? "이미 있어요" : null),
-  });
-
-  input.addEventListener("input", () => setAddMessage(""));
-  // 검색어가 아닌 주소 · ID의 Enter는 여기서 (검색어 Enter는 channel-search가 먼저 가져간다)
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      addFromInput();
-    }
-  });
-  $("addChannelBtn").addEventListener("click", addFromInput);
-  $("refreshAuto").addEventListener("click", onRefreshAuto);
   $("restoreAllHidden").addEventListener("click", async () => {
     await clearHiddenChannels();
     await renderChannelLists();
-    toast("숨긴 채널을 모두 다시 보이게 했어요");
+    toast("뺀 채널을 모두 되돌렸어요");
   });
 }
-
-function setAddMessage(text, kind = "") {
-  const el = $("addMessage");
-  el.textContent = text;
-  el.className = `field-msg ${kind}`.trim();
-  el.hidden = !text;
-}
-
-async function addFromInput() {
-  const input = $("addChannelInput");
-  const raw = input.value.trim();
-  if (!raw) {
-    input.focus();
-    return;
-  }
-  if (/^https?:\/\//i.test(raw) && !raw.includes("chzzk.naver.com")) {
-    channelSearch.close();
-    setAddMessage("치지직 채널 주소가 아니에요. chzzk.naver.com 주소나 채널 이름을 넣어 주세요.", "err");
-    return;
-  }
-  if (channelSearch.isSearching()) {
-    if (!channelSearch.pickBest()) setAddMessage("검색 결과에서 채널을 골라 주세요.");
-    return;
-  }
-  const id = parseChannelInput(raw);
-  if (!id) {
-    setAddMessage("채널 이름, 치지직 주소, 또는 32자리 채널 ID를 넣어 주세요.", "err");
-    return;
-  }
-  setAddMessage("채널을 확인하는 중…");
-  const channel = await resolveChannel(id);
-  if (!channel) {
-    setAddMessage("그런 채널을 찾지 못했어요. 주소나 ID를 다시 확인해 주세요.", "err");
-    return;
-  }
-  input.value = "";
-  await addChannel(channel.id, channel.name);
-}
-
-let lastAdded = null;
-
-async function addChannel(id, name = "") {
-  const added = await addManualChannel(id);
-  if (!added) {
-    setAddMessage(`${name || "이 채널"}은(는) 이미 직접 추가한 채널에 있어요.`);
-    return;
-  }
-  setAddMessage("");
-  lastAdded = id;
-  await renderChannelLists();
-  toast(`${name || "채널"}을(를) 추가했어요`);
-}
-
-let currentListed = new Set();
 
 async function renderChannelLists() {
   const dir = await getChannelDirectory();
-  const hidden = new Set(dir.hidden);
-  const manual = dir.manual;
-  const manualSet = new Set(manual);
-  // 직접 추가한 채널은 위에서 보여 주므로 아래 자동 목록에서는 뺀다
-  const auto = dir.auto.filter((id) => !hidden.has(id) && !manualSet.has(id));
-  currentListed = new Set([...manual, ...auto]);
-  channelSearch?.refresh();
-
-  $("manualCount").textContent = manual.length ? String(manual.length) : "";
-  $("autoCount").textContent = auto.length ? String(auto.length) : "";
-
-  renderChips($("manualList"), manual, {
-    empty: "아직 없어요. 위 검색칸에서 자주 등록하는 채널을 추가해 보세요.",
-    action: (id) =>
-      h(
-        "button",
-        {
-          type: "button",
-          class: "chip-action danger",
-          title: "목록에서 빼기",
-          "aria-label": "목록에서 빼기",
-          onclick: async () => {
-            await removeManualChannel(id);
-            await renderChannelLists();
-            toast("목록에서 뺐어요");
-          },
-        },
-        icon("x")
-      ),
-  });
-
-  renderChips($("autoList"), auto, {
-    empty: dir.auto.length ? "모두 숨겼어요." : "아직 등록한 시간표가 없어요.",
-    action: (id) =>
-      h(
-        "button",
-        {
-          type: "button",
-          class: "chip-action",
-          title: "숨기기 — 다시 불러와도 보이지 않아요",
-          "aria-label": "숨기기",
-          onclick: async () => {
-            await hideAutoChannel(id);
-            await renderChannelLists();
-            toast("숨겼어요. 아래 ‘숨긴 채널’에서 다시 보이게 할 수 있어요");
-          },
-        },
-        icon("eye-off")
-      ),
-  });
-
-  $("autoSub").textContent = dir.lastFetchedAt
-    ? `시간표를 등록하면 자동으로 채워져요 · 마지막으로 불러온 때 ${getRelativeTime(new Date(dir.lastFetchedAt))}`
-    : "시간표를 등록하면 자동으로 채워져요. 필요 없는 채널은 숨길 수 있어요.";
-
-  const hiddenSection = $("hiddenSection");
-  hiddenSection.hidden = dir.hidden.length === 0;
-  $("hiddenCount").textContent = String(dir.hidden.length);
-  renderChips($("hiddenList"), dir.hidden, {
-    empty: "",
-    action: (id) =>
-      h(
-        "button",
-        {
-          type: "button",
-          class: "chip-action text",
-          onclick: async () => {
-            await unhideChannel(id);
-            await renderChannelLists();
-            toast("다시 보이게 했어요");
-          },
-        },
-        "다시 보이기"
-      ),
-  });
-}
-
-function renderChips(container, ids, { empty, action }) {
-  if (!ids.length) {
-    container.replaceChildren(empty ? h("div", { class: "empty" }, empty) : "");
-    return;
-  }
-  container.replaceChildren(
-    ...ids.map((id) => {
-      const img = h("img", { alt: "" });
-      const link = h("a", { href: `https://chzzk.naver.com/${id}`, target: "_blank", rel: "noopener", title: id }, "…");
-      const chip = h(
-        "span",
-        { class: `chip ${id === lastAdded ? "is-new" : ""}`.trim() },
-        h("span", { class: "chip-avatar" }, img),
-        h("span", { class: "chip-name" }, link),
-        action(id)
-      );
-      getChannelBasicInfo(id).then((basic) => {
-        if (basic.imageUrl) img.src = basic.imageUrl;
-        link.textContent = basic.name || id;
-      });
-      return chip;
-    })
-  );
-}
-
-async function onRefreshAuto() {
-  const btn = $("refreshAuto");
-  btn.disabled = true;
-  btn.classList.add("is-busy");
-  try {
-    await chrome.runtime.sendMessage({ action: "refreshUploadedChannels" });
-    await renderChannelLists();
-    toast("내가 등록한 채널을 다시 불러왔어요");
-  } catch (error) {
-    toast("불러오지 못했어요. 잠시 뒤 다시 해 주세요", { error: true });
-  } finally {
-    btn.disabled = false;
-    btn.classList.remove("is-busy");
-  }
+  $("hiddenRow").hidden = dir.hidden.length === 0;
+  $("hiddenText").textContent = `등록 창에서 뺀 채널 ${dir.hidden.length}개`;
 }
 
 // ============================================================

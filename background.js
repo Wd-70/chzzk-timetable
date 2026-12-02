@@ -280,12 +280,13 @@ async function refreshUploadedChannelsUseCase() {
       .where("h", "==", false)
       .where("r", "==", false)
       .get();
-    const set = new Set();
+    // 채널별 마지막 등록 시각 → 최근에 등록한 채널이 앞으로 (등록 창의 채널 순서)
+    const latest = new Map();
     snapshot.forEach((doc) => {
-      const ch = doc.data().ch;
-      if (ch) set.add(ch);
+      const { ch, at } = doc.data();
+      if (ch) latest.set(ch, Math.max(latest.get(ch) || 0, at || 0));
     });
-    const channelIds = Array.from(set);
+    const channelIds = [...latest.keys()].sort((a, b) => latest.get(b) - latest.get(a));
 
     // channel-directory의 auto 필드 갱신
     const stored = await chrome.storage.local.get("channelDirectory");

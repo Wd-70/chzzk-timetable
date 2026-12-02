@@ -222,6 +222,20 @@
   color: #03140d;
 }
 
+#chzzk-tt-upload-root .chzzk-tt-legends {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-legend-star {
+  display: inline-grid;
+  width: 14px;
+  height: 14px;
+  color: #ffc83d;
+  fill: #ffc83d;
+}
+
 /* ---------- 채널 배지 (이름 포함) ---------- */
 #chzzk-tt-upload-root .chzzk-tt-channel-badges {
   display: grid;
@@ -232,7 +246,68 @@
   padding: 2px;
 }
 
+/* 배지 감싸개: 고르기 버튼 + 마우스를 올리면 나오는 ★ 고정(왼쪽 위) · × 빼기(오른쪽 위) */
+#chzzk-tt-upload-root .chzzk-tt-badge-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-pin,
+#chzzk-tt-upload-root .chzzk-tt-badge-remove {
+  position: absolute;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 50%;
+  background: #292a2f;
+  color: #a4a6ae;
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s, color 0.12s;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-pin {
+  left: 2px;
+  fill: none;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-remove {
+  right: 2px;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-wrap:hover .chzzk-tt-badge-pin,
+#chzzk-tt-upload-root .chzzk-tt-badge-wrap:hover .chzzk-tt-badge-remove,
+#chzzk-tt-upload-root .chzzk-tt-badge-wrap:focus-within .chzzk-tt-badge-pin,
+#chzzk-tt-upload-root .chzzk-tt-badge-wrap:focus-within .chzzk-tt-badge-remove {
+  opacity: 1;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-pin:hover {
+  background: #3a3b41;
+  color: #ffc83d;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-remove:hover {
+  background: rgba(255, 100, 100, 0.18);
+  color: #ff6464;
+}
+
+/* 고정한 채널: ★가 늘 보인다 */
+#chzzk-tt-upload-root .chzzk-tt-badge-wrap.is-pinned .chzzk-tt-badge-pin {
+  opacity: 1;
+  background: transparent;
+  color: #ffc83d;
+  fill: #ffc83d;
+}
+
+#chzzk-tt-upload-root .chzzk-tt-badge-wrap.is-pinned .chzzk-tt-badge-pin:hover {
+  background: #292a2f;
+}
+
 #chzzk-tt-upload-root .chzzk-tt-badge {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;

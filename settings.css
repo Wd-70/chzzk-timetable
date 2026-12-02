@@ -532,7 +532,7 @@ kbd {
   font-size: 12.5px;
 }
 
-/* ---------- 채널 ---------- */
+/* ---------- 입력 · 버튼 ---------- */
 
 .search-wrap {
   position: relative;
@@ -574,15 +574,6 @@ kbd {
   top: 11px;
   color: var(--text-3);
   pointer-events: none;
-}
-
-/* 이름 검색 결과 (channel-search.css)를 입력칸 바로 아래에 띄운다 */
-#channelsCard {
-  position: relative;
-}
-
-#channelsCard .cs-panel {
-  margin-top: 6px;
 }
 
 .field-msg {
@@ -654,188 +645,118 @@ kbd {
   }
 }
 
-.list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 22px 0 8px;
-}
-
-.list-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-
-.count {
-  margin-left: 2px;
-  color: var(--text-3);
-  font-weight: 500;
-}
-
 .list-sub {
   margin: -2px 0 10px;
   color: var(--text-3);
   font-size: 12.5px;
 }
 
-.chips {
+/* ---------- 등록 창 채널 목록: 배지 모양 미리보기 ---------- */
+
+.badge-demo {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 
-.chip {
-  display: inline-flex;
+.demo-badge {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  height: 38px;
-  padding: 0 4px 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  gap: 4px;
+  width: 84px;
+  padding: 8px 2px 6px;
+  border-radius: 12px;
+}
+
+.demo-badge.is-hover {
   background: var(--surface-2);
 }
 
-.chip-avatar {
-  flex: none;
-  width: 30px;
-  height: 30px;
+.demo-avatar {
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  background: var(--surface-3);
-  overflow: hidden;
+  background: linear-gradient(135deg, #3a3b41, #292a2f);
 }
 
-.chip-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.chip-avatar img:not([src]) {
-  visibility: hidden;
-}
-
-.chip-name {
-  min-width: 0;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.demo-name {
+  font-size: 11px;
+  color: var(--text-2);
   white-space: nowrap;
-  font-size: 13px;
-  font-weight: 500;
 }
 
-.chip-name a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.chip-name a:hover {
-  text-decoration: underline;
-}
-
-.chip-action {
+.demo-pin,
+.demo-remove {
+  position: absolute;
+  top: 2px;
   display: grid;
   place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  color: var(--text-3);
-  transition: background 0.15s, color 0.15s;
-}
-
-.chip-action .ic {
-  width: 15px;
-  height: 15px;
-}
-
-.chip-action:hover {
   background: var(--surface-3);
-  color: var(--text);
-}
-
-.chip-action.danger:hover {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.chip-action.text {
-  width: auto;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
-}
-
-.chip.is-new {
-  border-color: var(--accent);
-  animation: pop 0.5s ease;
-}
-
-@keyframes pop {
-  from {
-    box-shadow: 0 0 0 6px var(--accent-soft);
-  }
-  to {
-    box-shadow: 0 0 0 0 transparent;
-  }
-}
-
-.empty {
-  width: 100%;
-  padding: 14px;
-  border: 1px dashed var(--line-2);
-  border-radius: var(--radius-sm);
-  color: var(--text-3);
-  font-size: 12.5px;
-  text-align: center;
-}
-
-.hidden-section {
-  margin-top: 18px;
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-
-.hidden-section summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   color: var(--text-2);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
 }
 
-.hidden-section summary::-webkit-details-marker {
-  display: none;
+.demo-pin {
+  left: 6px;
 }
 
-.hidden-section summary .ic {
-  width: 16px;
-  height: 16px;
+.demo-remove {
+  right: 6px;
 }
 
-.hidden-section .chev {
-  transition: transform 0.15s;
+.demo-pin .ic,
+.demo-remove .ic {
+  width: 12px;
+  height: 12px;
 }
 
-.hidden-section[open] .chev {
-  transform: rotate(180deg);
+.demo-badge.is-pinned .demo-pin {
+  background: transparent;
+  color: #ffc83d;
 }
 
-.hidden-body {
+.demo-badge.is-pinned .demo-pin .ic,
+.demo-legend .star {
+  fill: #ffc83d;
+  color: #ffc83d;
+}
+
+.demo-legend {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.demo-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.demo-legend .ic {
+  width: 14px;
+  height: 14px;
+}
+
+.hidden-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-top: 12px;
+  color: var(--text-3);
+  font-size: 12.5px;
 }
 
 /* ---------- 관리자: API 키 ---------- */

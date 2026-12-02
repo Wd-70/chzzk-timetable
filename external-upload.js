@@ -20,6 +20,8 @@
     prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
     next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+    star: '<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg>',
+    minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   };
 
   // ----- 주차 계산 (utils.js와 같은 규칙, 외부 페이지라 별도 인라인) -----
@@ -218,7 +220,10 @@
             <section class="chzzk-tt-field">
               <div class="chzzk-tt-label-row">
                 <span class="chzzk-tt-label">채널</span>
-                <span class="chzzk-tt-legend"><i class="chzzk-tt-legend-dot">${SVG.check}</i>이 주 시간표 있음</span>
+                <span class="chzzk-tt-legends">
+                  <span class="chzzk-tt-legend" title="채널에 마우스를 올려 ★를 누르면 맨 앞에 고정돼요"><i class="chzzk-tt-legend-star">${SVG.star}</i>고정</span>
+                  <span class="chzzk-tt-legend"><i class="chzzk-tt-legend-dot">${SVG.check}</i>이 주 시간표 있음</span>
+                </span>
               </div>
               <div class="chzzk-tt-channel-badges"></div>
               <div class="chzzk-tt-search">
@@ -286,8 +291,13 @@
     if (e.key === "Escape") closeModal();
   }
 
-  // ----- 채널 배지 (내 채널 목록) -----
-  function makeBadge(channel) {
+  // ----- 채널 배지 (등록 창에 바로 보일 채널) -----
+  // 감싸개 안에 고르기 버튼 + 마우스를 올리면 나오는 ★ 고정 · × 빼기 (button 안에 button을 넣을 수 없어 나란히 둔다)
+  function makeBadge(channel, { pinned = false } = {}) {
+    const wrap = el("div", "chzzk-tt-badge-wrap");
+    wrap.dataset.channelId = channel.id;
+    wrap.classList.toggle("is-pinned", pinned);
+
     const badge = el("button", "chzzk-tt-badge");
     badge.type = "button";
     badge.dataset.channelId = channel.id;
@@ -305,24 +315,75 @@
     badge.append(avatar, name);
     badge.addEventListener("click", () => selectChannel(channel.id));
 
+    const pin = el("button", "chzzk-tt-badge-pin");
+    pin.type = "button";
+    pin.innerHTML = SVG.star;
+    const syncPin = () => {
+      const on = wrap.classList.contains("is-pinned");
+      pin.title = on ? "고정 풀기" : "맨 앞에 고정";
+      pin.setAttribute("aria-label", pin.title);
+      pin.setAttribute("aria-pressed", String(on));
+    };
+    syncPin();
+    pin.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const on = !wrap.classList.contains("is-pinned");
+      wrap.classList.toggle("is-pinned", on);
+      syncPin();
+      placeBadge(wrap);
+      await setChannelPinned(channel.id, on);
+    });
+
+    const remove = el("button", "chzzk-tt-badge-remove");
+    remove.type = "button";
+    remove.innerHTML = SVG.minus;
+    remove.title = "목록에서 빼기";
+    remove.setAttribute("aria-label", "목록에서 빼기");
+    remove.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      wrap.remove();
+      if (modalState?.pickedChannelId === channel.id) {
+        modalState.pickedChannelId = null;
+        refreshSubmit();
+      }
+      // 이번에 검색으로 처음 고른 채널은 아직 저장 전이라 화면에서만 뺀다
+      if (!modalState?.newChannelIds.has(channel.id)) await removeQuickChannel(channel.id);
+      modalState?.channels.delete(channel.id);
+      const container = modalState?.root.querySelector(".chzzk-tt-channel-badges");
+      if (container && !container.children.length) {
+        container.appendChild(el("div", "chzzk-tt-badges-empty", "아래에서 채널을 검색해 골라 주세요."));
+      }
+    });
+
+    wrap.append(badge, pin, remove);
     if (channel.imageUrl) applyImageViaBackground(img, channel.imageUrl);
-    return { badge, img, name };
+    return { wrap, badge, img, name };
+  }
+
+  /** 고정한 배지는 고정한 배지들 맨 뒤로, 푼 배지는 고정 안 한 배지들 맨 앞으로 */
+  function placeBadge(wrap) {
+    const container = wrap.parentElement;
+    if (!container) return;
+    const pinnedWraps = [...container.children].filter((c) => c !== wrap && c.classList.contains("is-pinned"));
+    const anchor = pinnedWraps[pinnedWraps.length - 1];
+    if (anchor) anchor.after(wrap);
+    else container.prepend(wrap);
   }
 
   async function populateChannels(root) {
     const container = root.querySelector(".chzzk-tt-channel-badges");
-    const channelIds = await getAllDirectoryChannels();
+    const quick = await getQuickChannels();
 
     container.replaceChildren();
-    if (channelIds.length === 0) {
-      container.appendChild(el("div", "chzzk-tt-badges-empty", "아래에서 채널을 검색해 골라 주세요."));
+    if (quick.length === 0) {
+      container.appendChild(el("div", "chzzk-tt-badges-empty", "아래에서 채널을 검색해 골라 주세요. 등록한 채널은 다음부터 여기에 보여요."));
       return;
     }
 
-    for (const id of channelIds) {
+    for (const { id, pinned } of quick) {
       modalState.channels.set(id, { id, name: id, imageUrl: null });
-      const { badge, img, name } = makeBadge({ id, name: "" });
-      container.appendChild(badge);
+      const { wrap, badge, img, name } = makeBadge({ id, name: "" }, { pinned });
+      container.appendChild(wrap);
       fetchChannelBasic(id).then((basic) => {
         if (!modalState) return;
         const info = { id, name: basic.name || id, imageUrl: basic.imageUrl };
@@ -343,9 +404,10 @@
     if (!modalState.channels.has(channel.id)) {
       modalState.channels.set(channel.id, channel);
       modalState.newChannelIds.add(channel.id);
-      const { badge } = makeBadge(channel);
+      const { wrap, badge } = makeBadge(channel);
       badge.classList.add("is-new");
-      container.prepend(badge);
+      container.prepend(wrap);
+      placeBadge(wrap); // 고정한 채널 바로 뒤
       container.scrollTop = 0;
       refreshWeekStatus();
     }
@@ -516,8 +578,8 @@
       }
 
       markUploadedInCache(w.start, channelId);
-      // 검색/직접 입력으로 고른 채널은 다음에도 바로 고를 수 있게 내 채널 목록에 저장
-      if (modalState.newChannelIds.has(channelId)) await addManualChannel(channelId);
+      // 다음에도 바로 고를 수 있게 등록 창 채널 목록 앞쪽에 둔다 (검색으로 처음 고른 채널도 여기서 저장)
+      await markChannelUsed(channelId);
 
       showToast("시간표를 등록했어요");
       closeModal();
