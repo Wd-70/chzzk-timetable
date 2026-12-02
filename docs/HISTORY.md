@@ -28,6 +28,7 @@
 
 **배포**
 - 필수 권한 변경 없음 (모달 주입은 기존 `activeTab` · `scripting`) → 업데이트 시 권한 재요청 없음
+- `homepage_url`: 웹 버전 주소 (확장 관리 화면의 '확장 프로그램 웹사이트'). 웹 버전에 Search Console 소유 확인 주소(Pages Function) — 스토어 '공식 URL'용
 
 ## v2.0.0 (2026-12-01)
 
