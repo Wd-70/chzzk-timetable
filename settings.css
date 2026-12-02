@@ -139,14 +139,29 @@ kbd {
   font-size: 13px;
 }
 
-.group-title {
+/* 기능 하나 = 패널 하나. 패널 안의 세부 설정은 한 단계 어두운 상자(.sub)에 넣어 '딸린 설정'으로 읽히게 */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px 20px 20px;
+}
+
+.panel + .panel {
+  margin-top: 16px;
+}
+
+.panel-kicker {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 28px 4px 10px;
-  font-size: 13px;
+  margin: 0 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
   font-weight: 600;
-  color: var(--text-2);
+  letter-spacing: 0.02em;
 }
 
 .badge {
@@ -158,39 +173,64 @@ kbd {
   font-weight: 500;
 }
 
-.card {
-  background: var(--surface);
+.sub {
+  margin-top: 14px;
+  padding: 16px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--bg);
 }
 
-.card + .card {
-  margin-top: 12px;
-}
-
-.card-head {
+.sub-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 4px;
 }
 
-.card-head h3 {
+.sub-head h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
-.card-hint {
+.sub-hint {
   color: var(--text-3);
   font-size: 12px;
 }
 
-.card-desc {
-  margin: 4px 0 14px;
+.sub-desc {
+  margin: 0 0 14px;
   color: var(--text-2);
   font-size: 13px;
+}
+
+.sub-row {
+  padding: 14px 0;
+}
+
+.sub-row:last-child {
+  padding-bottom: 0;
+}
+
+.sub > .sub-row:first-child {
+  padding-top: 0;
+}
+
+.sub-row + .sub-row {
+  border-top: 1px solid var(--line);
+}
+
+.sub .setting-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.sub .setting-icon .ic {
+  width: 16px;
+  height: 16px;
 }
 
 /* ---------- 한 줄 설정 ---------- */
@@ -219,11 +259,6 @@ kbd {
   align-self: start;
 }
 
-.setting-icon.small {
-  width: 32px;
-  height: 32px;
-}
-
 .setting-lead .setting-icon {
   width: 40px;
   height: 40px;
@@ -247,17 +282,6 @@ kbd {
 .setting-desc {
   color: var(--text-2);
   font-size: 13px;
-}
-
-.setting-block {
-  padding-top: 16px;
-  margin-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
-.card-head + .off-note + .setting-block,
-.card-head + .setting-block {
-  margin-top: 12px;
 }
 
 /* ---------- 스위치 ---------- */
@@ -402,7 +426,7 @@ kbd {
 .perm-note {
   display: flex;
   gap: 10px;
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   padding: 12px 14px;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -417,31 +441,30 @@ kbd {
   color: var(--text-3);
 }
 
-/* 위 기능이 꺼져 있으면 '여는 방법'은 흐리게 + 안내 */
-.off-note {
-  display: none;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0 0;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--warn-soft);
-  color: var(--warn);
-  font-size: 12.5px;
+/* 꺼져 있으면 세부 설정을 접는다 (기능 설명 · 사용 순서 · 권한 안내는 남겨 무엇을 하는 기능인지 보이게) */
+.panel-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.25s ease, opacity 0.2s ease;
 }
 
-.off-note .ic {
-  width: 16px;
-  height: 16px;
+.panel-body-inner {
+  min-height: 0;
+  overflow: hidden;
 }
 
-.needs-external.is-off .off-note {
-  display: flex;
+/* 이름 검색 결과가 상자 밖으로 넘쳐도 잘리지 않게 (펼친 뒤에는 overflow를 푼다) */
+#externalCard.is-on .panel-body-inner {
+  overflow: visible;
 }
 
-.needs-external.is-off .setting-block {
-  opacity: 0.45;
-  pointer-events: none;
+#externalCard:not(.is-on) .panel-body {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+#externalCard:not(.is-on) .steps li {
+  opacity: 0.7;
 }
 
 /* ---------- 조합키 ---------- */
@@ -451,7 +474,7 @@ kbd {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 12px 0 0 50px;
+  margin: 12px 0 0 46px;
 }
 
 .keys-label {
@@ -504,7 +527,7 @@ kbd {
 .warn {
   display: flex;
   gap: 6px;
-  margin: 10px 0 0 50px;
+  margin: 10px 0 0 46px;
   color: var(--warn);
   font-size: 12.5px;
 }

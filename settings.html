@@ -41,9 +41,9 @@
       <!-- ============================================================
            치지직에서
            ============================================================ -->
-      <h2 class="group-title">치지직에서</h2>
-      <section class="card">
-        <label class="setting" for="injectToggle">
+      <section class="panel">
+        <div class="panel-kicker">치지직에서</div>
+        <label class="setting setting-lead" for="injectToggle">
           <span class="setting-icon"><svg class="ic"><use href="#i-tv" /></svg></span>
           <span class="setting-text">
             <span class="setting-name">라이브 화면에 시간표 버튼</span>
@@ -54,10 +54,10 @@
       </section>
 
       <!-- ============================================================
-           다른 사이트에서 등록
+           다른 사이트에서 등록 — 켜면 아래 세부 설정이 펼쳐진다
            ============================================================ -->
-      <h2 class="group-title">다른 사이트에서 등록</h2>
-      <section class="card" id="externalCard">
+      <section class="panel" id="externalCard">
+        <div class="panel-kicker">다른 사이트에서</div>
         <label class="setting setting-lead" for="externalToggle">
           <span class="setting-icon"><svg class="ic"><use href="#i-image" /></svg></span>
           <span class="setting-text">
@@ -75,108 +75,111 @@
 
         <div id="externalStatus" class="status" role="status"></div>
 
+        <div class="panel-body" id="externalBody">
+          <div class="panel-body-inner">
+            <div class="sub">
+              <div class="sub-head">
+                <h3>등록 창 여는 방법</h3>
+                <span class="sub-hint">둘 다 켜 둘 수 있어요</span>
+              </div>
+
+              <div class="sub-row">
+                <label class="setting" for="shortcutToggle">
+                  <span class="setting-icon"><svg class="ic"><use href="#i-pointer" /></svg></span>
+                  <span class="setting-text">
+                    <span class="setting-name">조합키 누른 채 이미지 클릭</span>
+                    <span class="setting-desc" id="shortcutDesc">Alt를 누른 채 이미지를 클릭하면 등록 창이 열려요.</span>
+                  </span>
+                  <span class="switch"><input type="checkbox" id="shortcutToggle" role="switch" /><span class="switch-track"></span></span>
+                </label>
+                <div class="keys" id="keysRow" role="group" aria-label="조합키 고르기">
+                  <span class="keys-label">조합키</span>
+                  <button type="button" class="key" data-mod="alt" aria-pressed="false">Alt</button>
+                  <button type="button" class="key" data-mod="ctrl" aria-pressed="false">Ctrl</button>
+                  <button type="button" class="key" data-mod="shift" aria-pressed="false">Shift</button>
+                  <span class="keys-plus">+</span>
+                  <span class="key key-fixed">클릭</span>
+                </div>
+                <p class="warn" id="modWarning" hidden></p>
+              </div>
+
+              <div class="sub-row">
+                <label class="setting" for="contextMenuToggle">
+                  <span class="setting-icon"><svg class="ic"><use href="#i-menu" /></svg></span>
+                  <span class="setting-text">
+                    <span class="setting-name">이미지 우클릭 메뉴</span>
+                    <span class="setting-desc">이미지를 우클릭하면 메뉴에 <b>‘치지직 시간표로 등록’</b>이 생겨요.</span>
+                  </span>
+                  <span class="switch"><input type="checkbox" id="contextMenuToggle" role="switch" /><span class="switch-track"></span></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="sub" id="channelsCard">
+              <div class="sub-head">
+                <h3>등록 창에 바로 보일 채널</h3>
+              </div>
+              <p class="sub-desc">
+                등록 창 맨 위에 버튼으로 보여서 한 번에 고를 수 있어요. 여기에 없는 채널도 등록 창에서 이름으로 검색해 등록할 수 있어요.
+              </p>
+
+              <div class="search-wrap" id="addSearchSlot">
+                <span class="search-ic"><svg class="ic"><use href="#i-search" /></svg></span>
+                <input id="addChannelInput" type="text" placeholder="채널 추가 — 이름으로 검색하거나 치지직 주소 · 채널 ID" autocomplete="off" />
+                <button id="addChannelBtn" class="btn btn-accent" type="button"><svg class="ic"><use href="#i-plus" /></svg>추가</button>
+              </div>
+              <p id="addMessage" class="field-msg" hidden></p>
+
+              <div class="list-head">
+                <span class="list-title">직접 추가한 채널 <span class="count" id="manualCount"></span></span>
+              </div>
+              <div id="manualList" class="chips"></div>
+
+              <div class="list-head">
+                <span class="list-title">내가 시간표를 등록한 채널 <span class="count" id="autoCount"></span></span>
+                <button id="refreshAuto" class="btn btn-quiet btn-sm" type="button" title="내가 등록한 시간표에서 채널을 다시 모아요">
+                  <svg class="ic"><use href="#i-refresh" /></svg><span>다시 불러오기</span>
+                </button>
+              </div>
+              <p class="list-sub" id="autoSub">시간표를 등록하면 자동으로 채워져요. 필요 없는 채널은 숨길 수 있어요.</p>
+              <div id="autoList" class="chips"></div>
+
+              <details id="hiddenSection" class="hidden-section" hidden>
+                <summary><svg class="ic"><use href="#i-eye-off" /></svg>숨긴 채널 <span id="hiddenCount" class="count"></span><svg class="ic chev"><use href="#i-down" /></svg></summary>
+                <div class="hidden-body">
+                  <div id="hiddenList" class="chips"></div>
+                  <button id="restoreAllHidden" class="btn btn-quiet btn-sm" type="button">모두 다시 보이기</button>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+
         <p class="perm-note">
           <svg class="ic"><use href="#i-shield" /></svg>
           <span>켤 때 Chrome이 <b>‘모든 웹사이트의 데이터 읽기 및 변경’</b> 권한을 물어요. 이미지 위에 등록 창을 띄우는 데만 쓰고, 끄면 권한을 바로 돌려줘요.</span>
         </p>
       </section>
 
-      <section class="card needs-external" id="methodsCard">
-        <div class="card-head">
-          <h3>등록 창 여는 방법</h3>
-          <span class="card-hint">둘 다 켜 둘 수 있어요</span>
-        </div>
-        <p class="off-note"><svg class="ic"><use href="#i-alert" /></svg>위의 ‘보고 있는 이미지를 바로 시간표로 등록’을 켜면 쓸 수 있어요.</p>
-
-        <div class="setting-block">
-          <label class="setting" for="shortcutToggle">
-            <span class="setting-icon"><svg class="ic"><use href="#i-pointer" /></svg></span>
-            <span class="setting-text">
-              <span class="setting-name">조합키 누른 채 이미지 클릭</span>
-              <span class="setting-desc" id="shortcutDesc">Alt를 누른 채 이미지를 클릭하면 등록 창이 열려요.</span>
-            </span>
-            <span class="switch"><input type="checkbox" id="shortcutToggle" role="switch" /><span class="switch-track"></span></span>
-          </label>
-          <div class="keys" id="keysRow" role="group" aria-label="조합키 고르기">
-            <span class="keys-label">조합키</span>
-            <button type="button" class="key" data-mod="alt" aria-pressed="false">Alt</button>
-            <button type="button" class="key" data-mod="ctrl" aria-pressed="false">Ctrl</button>
-            <button type="button" class="key" data-mod="shift" aria-pressed="false">Shift</button>
-            <span class="keys-plus">+</span>
-            <span class="key key-fixed">클릭</span>
-          </div>
-          <p class="warn" id="modWarning" hidden></p>
-        </div>
-
-        <div class="setting-block">
-          <label class="setting" for="contextMenuToggle">
-            <span class="setting-icon"><svg class="ic"><use href="#i-menu" /></svg></span>
-            <span class="setting-text">
-              <span class="setting-name">이미지 우클릭 메뉴</span>
-              <span class="setting-desc">이미지를 우클릭하면 메뉴에 <b>‘치지직 시간표로 등록’</b>이 생겨요.</span>
-            </span>
-            <span class="switch"><input type="checkbox" id="contextMenuToggle" role="switch" /><span class="switch-track"></span></span>
-          </label>
-        </div>
-      </section>
-
-      <section class="card" id="channelsCard">
-        <div class="card-head">
-          <h3>등록 창에 바로 보일 채널</h3>
-        </div>
-        <p class="card-desc">
-          등록 창 맨 위에 버튼으로 보여서 한 번에 고를 수 있어요. 여기에 없는 채널도 등록 창에서 이름으로 검색해 등록할 수 있어요.
-        </p>
-
-        <div class="search-wrap" id="addSearchSlot">
-          <span class="search-ic"><svg class="ic"><use href="#i-search" /></svg></span>
-          <input id="addChannelInput" type="text" placeholder="채널 추가 — 이름으로 검색하거나 치지직 주소 · 채널 ID" autocomplete="off" />
-          <button id="addChannelBtn" class="btn btn-accent" type="button"><svg class="ic"><use href="#i-plus" /></svg>추가</button>
-        </div>
-        <p id="addMessage" class="field-msg" hidden></p>
-
-        <div class="list-head">
-          <span class="list-title">직접 추가한 채널 <span class="count" id="manualCount"></span></span>
-        </div>
-        <div id="manualList" class="chips"></div>
-
-        <div class="list-head">
-          <span class="list-title">내가 시간표를 등록한 채널 <span class="count" id="autoCount"></span></span>
-          <button id="refreshAuto" class="btn btn-quiet btn-sm" type="button" title="내가 등록한 시간표에서 채널을 다시 모아요">
-            <svg class="ic"><use href="#i-refresh" /></svg><span>다시 불러오기</span>
-          </button>
-        </div>
-        <p class="list-sub" id="autoSub">시간표를 등록하면 자동으로 채워져요. 필요 없는 채널은 숨길 수 있어요.</p>
-        <div id="autoList" class="chips"></div>
-
-        <details id="hiddenSection" class="hidden-section" hidden>
-          <summary><svg class="ic"><use href="#i-eye-off" /></svg>숨긴 채널 <span id="hiddenCount" class="count"></span><svg class="ic chev"><use href="#i-down" /></svg></summary>
-          <div class="hidden-body">
-            <div id="hiddenList" class="chips"></div>
-            <button id="restoreAllHidden" class="btn btn-quiet btn-sm" type="button">모두 다시 보이기</button>
-          </div>
-        </details>
-      </section>
-
       <!-- ============================================================
            관리자 (FlareBridge 권한이 있는 관리자용 빌드에서만)
            ============================================================ -->
-      <div id="uploadSection" hidden>
-        <h2 class="group-title">관리자 <span class="badge">관리자용 빌드</span></h2>
-        <section class="card">
-          <div class="setting setting-static">
-            <span class="setting-icon"><svg class="ic"><use href="#i-upload" /></svg></span>
-            <span class="setting-text">
-              <span class="setting-name">이미지 직접 업로드</span>
-              <span class="setting-desc">
-                팝업 등록 칸에 이미지를 붙여 넣거나(<kbd>Ctrl</kbd>+<kbd>V</kbd>) 끌어다 놓으면, FlareBridge에 올린 뒤 그 주소로 등록해요.
-              </span>
+      <section class="panel" id="uploadSection" hidden>
+        <div class="panel-kicker">관리자 <span class="badge">관리자용 빌드</span></div>
+        <div class="setting setting-lead setting-static">
+          <span class="setting-icon"><svg class="ic"><use href="#i-upload" /></svg></span>
+          <span class="setting-text">
+            <span class="setting-name">이미지 직접 업로드</span>
+            <span class="setting-desc">
+              팝업 등록 칸에 이미지를 붙여 넣거나(<kbd>Ctrl</kbd>+<kbd>V</kbd>) 끌어다 놓으면, FlareBridge에 올린 뒤 그 주소로 등록해요.
             </span>
-          </div>
+          </span>
+        </div>
 
-          <div class="setting-block">
+        <div class="sub">
+          <div class="sub-row">
             <div class="key-field">
-              <span class="setting-icon small"><svg class="ic"><use href="#i-key" /></svg></span>
+              <span class="setting-icon"><svg class="ic"><use href="#i-key" /></svg></span>
               <div class="key-field-main">
                 <div class="key-field-row">
                   <span class="setting-name">API 키</span>
@@ -192,9 +195,9 @@
             </div>
           </div>
 
-          <div class="setting-block">
+          <div class="sub-row">
             <label class="setting" for="uploadForAllToggle">
-              <span class="setting-icon small"><svg class="ic"><use href="#i-users" /></svg></span>
+              <span class="setting-icon"><svg class="ic"><use href="#i-users" /></svg></span>
               <span class="setting-text">
                 <span class="setting-name">관리자가 아니어도 업로드 칸 보이기</span>
                 <span class="setting-desc">끄면 관리자 계정에만 보여요. 켜면 이 브라우저에서는 누구에게나 보여요.</span>
@@ -202,8 +205,8 @@
               <span class="switch"><input type="checkbox" id="uploadForAllToggle" role="switch" /><span class="switch-track"></span></span>
             </label>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
       <footer class="page-foot">
         <a href="https://wd-70.github.io/chzzk-timetable/privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>

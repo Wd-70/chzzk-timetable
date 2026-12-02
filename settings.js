@@ -150,9 +150,10 @@ async function onExternalChange(e) {
   }
 }
 
+/** 켜면 세부 설정을 펼치고, 끄면 접는다 (접힌 동안은 키보드로도 닿지 않게 inert) */
 function applyExternalState(on, errorMessage = "") {
   $("externalCard").classList.toggle("is-on", on);
-  $("methodsCard").classList.toggle("is-off", !on);
+  $("externalBody").inert = !on;
   const status = $("externalStatus");
   if (errorMessage) {
     status.className = "status err";
@@ -162,7 +163,7 @@ function applyExternalState(on, errorMessage = "") {
     status.textContent = "켜져 있어요 — 이미 열려 있던 탭은 새로 고침한 뒤부터 쓸 수 있어요.";
   } else {
     status.className = "status";
-    status.textContent = "꺼져 있어요";
+    status.textContent = ""; // 꺼진 건 스위치로 보인다 (세부 설정은 켜면 나타난다)
   }
 }
 
