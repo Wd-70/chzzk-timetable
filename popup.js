@@ -665,6 +665,8 @@ async function renderPickerGroups() {
             if (opening && !body.childElementCount) {
               const row = h('div', { class: 'group-members' });
               renderMemberRow(row, ids, { onSelect: (id) => openChannel(id) });
+              // 최근 본 채널처럼 이번 주 시간표가 있는 멤버에 링
+              markMemberRings(row, ids, currentWeek.startCompact, '이번 주 시간표 있음');
               body.append(
                 row,
                 h(
@@ -874,19 +876,28 @@ function refreshTitle(el) {
   el.title = [el.dataset.label, el.dataset.live, el.dataset.tt].filter(Boolean).join(' · ');
 }
 
-/** 그룹 멤버 줄: 지금 보고 있는 주차 기준으로 링을 켠다 */
+/** 멤버 줄(renderMemberRow)에서 그 주에 시간표가 있는 멤버에 링을 켠다 */
+function applyMemberRings(row, set, label) {
+  row.querySelectorAll('.member').forEach((m) => {
+    const has = set.has(m.dataset.channelId);
+    m.querySelector('.avatar').classList.toggle('has-tt', has);
+    m.dataset.tt = has ? label : '';
+    refreshTitle(m);
+  });
+}
+
+async function markMemberRings(row, channelIds, weekStart, label) {
+  applyMemberRings(row, await timetablePresence(channelIds, weekStart), label);
+}
+
+/** 채널 화면 그룹 멤버 줄: 지금 보고 있는 주차 기준으로 링을 켠다 */
 async function markGroupRings() {
   if (!currentGroup) return;
   const weekStart = selectedWeek.startCompact;
   const set = await timetablePresence(currentGroup.channelIds, weekStart);
   if (weekStart !== selectedWeek.startCompact) return; // 그새 주차를 옮겼다
   const label = `${document.getElementById('weekName').textContent} 시간표 있음`;
-  document.querySelectorAll('#groupMembers .member').forEach((m) => {
-    const has = set.has(m.dataset.channelId);
-    m.querySelector('.avatar').classList.toggle('has-tt', has);
-    m.dataset.tt = has ? label : '';
-    refreshTitle(m);
-  });
+  applyMemberRings(document.getElementById('groupMembers'), set, label);
 }
 
 // ============================================================
