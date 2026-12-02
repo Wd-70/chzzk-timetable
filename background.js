@@ -16,6 +16,7 @@
 // - { action: 'unregisterExternalUpload' } → { ok: bool, error? }
 // - { action: 'fetchImageDataUrl', url } → { dataUrl | null, error? }
 // - { action: 'fetchChannelBasic', channelId } → { id, name, imageUrl | null }
+// - { action: 'warmup' } → { ok } (등록 창을 열 것 같을 때 미리 깨워 인증까지 준비)
 // - { action: 'searchChannels', keyword, size } → { channels: SearchedChannel[] }
 
 importScripts(
@@ -146,15 +147,21 @@ const TimetableRepo = {
   async getChannelsWithTimetableForWeek(channelIds, weekStart) {
     await ensureAuth();
     const found = new Set();
-    for (let i = 0; i < channelIds.length; i += 10) {
-      const chunk = channelIds.slice(i, i + 10);
-      const snapshot = await db
-        .collection("timetables")
-        .where("ch", "in", chunk)
-        .where("ws", "==", weekStart)
-        .where("h", "==", false)
-        .where("r", "==", false)
-        .get();
+    // 'in'은 10개까지라 나눠 묻되, 차례로 기다리지 않고 한꺼번에 보낸다
+    const chunks = [];
+    for (let i = 0; i < channelIds.length; i += 10) chunks.push(channelIds.slice(i, i + 10));
+    const snapshots = await Promise.all(
+      chunks.map((chunk) =>
+        db
+          .collection("timetables")
+          .where("ch", "in", chunk)
+          .where("ws", "==", weekStart)
+          .where("h", "==", false)
+          .where("r", "==", false)
+          .get()
+      )
+    );
+    for (const snapshot of snapshots) {
       snapshot.forEach((doc) => {
         const t = { id: doc.id, ...doc.data() };
         if (t.ch && isTimetableVisible(t)) found.add(t.ch);
@@ -331,11 +338,24 @@ async function ensureUploadedChannelsFresh() {
  * 외부 사이트의 CSP connect-src를 우회하기 위해 채널 정보 API도 background에서 fetch
  */
 const channelBasicCache = new Map();
+const CHANNEL_BASIC_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
 async function fetchChannelBasicUseCase(channelId) {
   if (!channelId) return { id: "", name: "", imageUrl: null };
   if (channelBasicCache.has(channelId)) {
     return channelBasicCache.get(channelId);
+  }
+  // 서비스 워커는 30초쯤 쉬면 잠들어 메모리 캐시가 사라진다 → storage에 채널마다 한 키로 남긴다
+  const storeKey = "cb:" + channelId;
+  try {
+    const hit = (await chrome.storage.local.get(storeKey))[storeKey];
+    if (hit && Date.now() - hit.at < CHANNEL_BASIC_TTL_MS) {
+      const info = { id: channelId, name: hit.name, imageUrl: hit.imageUrl, found: true };
+      channelBasicCache.set(channelId, info);
+      return info;
+    }
+  } catch (error) {
+    // 무시 — 새로 받는다
   }
   try {
     const resp = await fetch(
@@ -357,7 +377,10 @@ async function fetchChannelBasicUseCase(channelId) {
       imageUrl,
       found,
     };
-    if (found) channelBasicCache.set(channelId, info);
+    if (found) {
+      channelBasicCache.set(channelId, info);
+      chrome.storage.local.set({ [storeKey]: { name: info.name, imageUrl, at: Date.now() } }).catch(() => {});
+    }
     return info;
   } catch (error) {
     console.warn("채널 기본 정보 조회 실패:", channelId, error);
@@ -383,8 +406,8 @@ async function fetchImageAsDataUrlUseCase(url) {
     const buffer = await blob.arrayBuffer();
     const bytes = new Uint8Array(buffer);
     let binary = "";
-    for (let i = 0; i < bytes.byteLength; i++) {
-      binary += String.fromCharCode(bytes[i]);
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     }
     const base64 = btoa(binary);
     const mime = blob.type || "image/jpeg";
@@ -659,6 +682,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "fetchChannelBasic") {
     fetchChannelBasicUseCase(message.channelId).then(sendResponse);
+    return true;
+  }
+
+  // 등록 창을 열 것 같을 때 미리 깨워 Firebase 인증까지 준비해 둔다
+  if (message.action === "warmup") {
+    ensureAuth()
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
     return true;
   }
 

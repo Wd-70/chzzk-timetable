@@ -72,7 +72,30 @@
   }
 
   // ----- background 경유 호출 (외부 사이트의 CSP/CORS에 막히지 않게) -----
-  async function fetchChannelBasic(channelId) {
+  // 채널 이름 · 사진 주소는 background가 chrome.storage.local의 `cb:{채널ID}`에 며칠 남겨 둔다.
+  // 여기서 먼저 읽으면 잠든 서비스 워커를 깨우지 않고 바로 그린다.
+  const CHANNEL_BASIC_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+  const channelBasicPromises = new Map(); // 같은 채널을 한 페이지에서 여러 번 묻지 않게
+
+  function fetchChannelBasic(channelId) {
+    if (!channelBasicPromises.has(channelId)) {
+      const p = loadChannelBasic(channelId);
+      channelBasicPromises.set(channelId, p);
+      p.then((info) => {
+        if (!info.found) channelBasicPromises.delete(channelId); // 실패는 다음에 다시
+      });
+    }
+    return channelBasicPromises.get(channelId);
+  }
+
+  async function loadChannelBasic(channelId) {
+    try {
+      const key = "cb:" + channelId;
+      const hit = (await chrome.storage.local.get(key))[key];
+      if (hit && Date.now() - hit.at < CHANNEL_BASIC_TTL_MS) return { id: channelId, name: hit.name, imageUrl: hit.imageUrl, found: true };
+    } catch (e) {
+      // 무시 — background로
+    }
     try {
       const res = await chrome.runtime.sendMessage({ action: "fetchChannelBasic", channelId });
       if (res && res.id) return res;
@@ -88,14 +111,35 @@
     return res.channels || [];
   }
 
-  async function applyImageViaBackground(imgEl, url) {
-    if (!url || !imgEl) return;
+  /** 치지직 프로필 사진은 원본이 수백 KB라 120px 썸네일로 (약 8KB) */
+  function avatarThumb(url) {
     try {
-      const res = await chrome.runtime.sendMessage({ action: "fetchImageDataUrl", url });
-      if (res && res.dataUrl) imgEl.src = res.dataUrl;
-    } catch (e) {
-      // 무시 — 회색 배경 그대로
+      const u = new URL(url);
+      if (u.hostname.endsWith(".pstatic.net") && !u.searchParams.has("type")) u.searchParams.set("type", "f120_120_na");
+      return u.href;
+    } catch {
+      return url;
     }
+  }
+
+  /** 아바타: 먼저 바로 불러오고, 사이트 CSP(img-src)에 막히면 background가 받아 data URL로 */
+  function applyImageViaBackground(imgEl, url) {
+    if (!url || !imgEl) return;
+    const thumb = avatarThumb(url);
+    imgEl.referrerPolicy = "no-referrer";
+    imgEl.addEventListener(
+      "error",
+      async () => {
+        try {
+          const res = await chrome.runtime.sendMessage({ action: "fetchImageDataUrl", url: thumb });
+          if (res && res.dataUrl) imgEl.src = res.dataUrl;
+        } catch (e) {
+          // 무시 — 회색 배경 그대로
+        }
+      },
+      { once: true }
+    );
+    imgEl.src = thumb;
   }
 
   const isTopFrame = window.top === window.self;
@@ -122,6 +166,53 @@
 
   function matchesModifier(e) {
     return e.altKey === activeModifiers.alt && e.ctrlKey === activeModifiers.ctrl && e.shiftKey === activeModifiers.shift;
+  }
+
+  // ----- 미리 불러오기 -----
+  // 등록 창을 열 것 같은 순간(이미지 위에서 조합키를 누르거나, 이미지를 우클릭)에 미리 시작한다.
+  // 서비스 워커가 잠들어 있으면 깨어나 Firebase를 준비하는 데만 한참 걸려, 클릭한 뒤에 시작하면 늦다.
+  const PREFETCH_GAP_MS = 30 * 1000;
+  const MOD_KEYS = { Alt: "alt", Control: "ctrl", Shift: "shift" };
+  let lastPointerTarget = null;
+  let lastPrefetchAt = 0;
+
+  document.addEventListener("mouseover", (e) => (lastPointerTarget = e.target), { capture: true, passive: true });
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      const mod = MOD_KEYS[e.key];
+      if (!shortcutEnabled || !mod || !activeModifiers[mod] || e.repeat) return;
+      if (lastPointerTarget && pickImageUrl(lastPointerTarget)) prefetch();
+    },
+    true
+  );
+  document.addEventListener(
+    "contextmenu",
+    (e) => {
+      if (pickImageUrl(e.target)) prefetch();
+    },
+    true
+  );
+
+  async function prefetch() {
+    if (Date.now() - lastPrefetchAt < PREFETCH_GAP_MS) return;
+    lastPrefetchAt = Date.now();
+    try {
+      // 등록 창은 맨 위 프레임에 뜬다 — 안쪽 프레임에서는 서비스 워커만 깨워 둔다
+      if (!isTopFrame) {
+        chrome.runtime.sendMessage({ action: "warmup" }).catch(() => {});
+        return;
+      }
+      const ids = (await getQuickChannels()).map((c) => c.id);
+      if (!ids.length) {
+        chrome.runtime.sendMessage({ action: "warmup" }).catch(() => {});
+        return;
+      }
+      ids.forEach((id) => fetchChannelBasic(id));
+      weekTimetableChannels(ids, getWeekRange(0).start).catch(() => {});
+    } catch (e) {
+      // 미리 불러오기는 실패해도 그만
+    }
   }
 
   // ----- 클릭 캡처 -----
@@ -178,14 +269,25 @@
     }
   }
 
+  // 진행 중인 요청 (미리 불러오기와 등록 창이 같은 요청을 나눠 쓴다)
+  const weekStatusPending = new Map();
+
   async function weekTimetableChannels(ids, ws) {
     const key = weekStatusKey(ws, ids);
     const cached = weekStatusCache.get(key);
     if (cached && Date.now() - cached.ts < WEEK_STATUS_TTL_MS) return cached.set;
-    const res = await chrome.runtime.sendMessage({ action: "getWeekTimetableChannels", channelIds: ids, weekStart: ws });
-    const set = new Set((res && res.channels) || []);
-    weekStatusCache.set(key, { set, ts: Date.now() });
-    return set;
+    if (weekStatusPending.has(key)) return weekStatusPending.get(key);
+    const p = chrome.runtime
+      .sendMessage({ action: "getWeekTimetableChannels", channelIds: ids, weekStart: ws })
+      .then((res) => {
+        if (res?.error) throw new Error(res.error);
+        const set = new Set((res && res.channels) || []);
+        weekStatusCache.set(key, { set, ts: Date.now() });
+        return set;
+      })
+      .finally(() => weekStatusPending.delete(key));
+    weekStatusPending.set(key, p);
+    return p;
   }
 
   // ----- 등록 창 -----
