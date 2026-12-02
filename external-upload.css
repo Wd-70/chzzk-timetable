@@ -691,6 +691,12 @@
   font-weight: 700;
 }
 
+/* 등록 창 목록에서 뺀 채널 (고르면 되돌린다) */
+#chzzk-tt-upload-root .cs-tag-hidden {
+  background: rgba(255, 181, 71, 0.12);
+  color: #ffb547;
+}
+
 #chzzk-tt-upload-root .cs-tag-week {
   background: rgba(0, 255, 163, 0.12);
   color: #00ffa3;

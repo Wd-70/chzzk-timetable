@@ -86,11 +86,27 @@ async function removeQuickChannel(channelId) {
   await setChannelDirectory(dir);
 }
 
+/** 뺀 채널을 목록에 되돌린다 — auto에 없는 채널(빼면서 manual에서도 지웠다)은 manual로 다시 넣는다 */
+function restoreInto(dir, channelId) {
+  dir.hidden = dir.hidden.filter((c) => c !== channelId);
+  if (!dir.manual.includes(channelId) && !dir.auto.includes(channelId)) dir.manual.push(channelId);
+}
+
+/** 뺀 채널 하나 되돌리기 (설정 화면 · 등록 창 검색) */
+async function restoreQuickChannel(channelId) {
+  if (!channelId) return false;
+  const dir = await getChannelDirectory();
+  if (!dir.hidden.includes(channelId)) return false;
+  restoreInto(dir, channelId);
+  await setChannelDirectory(dir);
+  return true;
+}
+
 /** 뺀 채널을 모두 되돌린다 (설정 화면) */
 async function clearHiddenChannels() {
   const dir = await getChannelDirectory();
   if (dir.hidden.length === 0) return false;
-  dir.hidden = [];
+  for (const id of [...dir.hidden]) restoreInto(dir, id);
   await setChannelDirectory(dir);
   return true;
 }

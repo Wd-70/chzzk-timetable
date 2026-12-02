@@ -397,15 +397,24 @@
     refreshWeekStatus();
   }
 
+  /** 검색 · 직접 입력으로 고른 채널. 목록에서 뺐던 채널이면 목록에 되돌리고 알려 준다 */
+  async function pickFromSearch(channel) {
+    const restored = await restoreQuickChannel(channel.id);
+    if (!modalState) return;
+    addAndSelectChannel(channel, { restored });
+    if (restored) showChannelMsg("목록에서 뺐던 채널이라 다시 넣었어요.");
+  }
+
   /** 검색이나 직접 입력으로 고른 채널: 목록에 없으면 맨 앞에 배지를 추가하고 선택 */
-  function addAndSelectChannel(channel) {
+  function addAndSelectChannel(channel, { restored = false } = {}) {
     const container = modalState.root.querySelector(".chzzk-tt-channel-badges");
     container.querySelector(".chzzk-tt-badges-empty")?.remove();
     if (!modalState.channels.has(channel.id)) {
       modalState.channels.set(channel.id, channel);
-      modalState.newChannelIds.add(channel.id);
+      // 되돌린 채널은 이미 목록에 저장됐다 (새로 고른 채널만 '+' 표시 · 등록할 때 저장)
+      if (!restored) modalState.newChannelIds.add(channel.id);
       const { wrap, badge } = makeBadge(channel);
-      badge.classList.add("is-new");
+      if (!restored) badge.classList.add("is-new");
       container.prepend(wrap);
       placeBadge(wrap); // 고정한 채널 바로 뒤
       container.scrollTop = 0;
@@ -438,14 +447,27 @@
     attachChannelSearch(input, {
       anchor: root.querySelector(".chzzk-tt-search-slot"),
       search: searchViaBackground,
-      // 등록하러 온 검색이라, 고른 주차에 이미 시간표가 있는 채널을 알려 준다 (중복 등록 방지)
+      // 등록하러 온 검색이라, 고른 주차에 이미 시간표가 있는 채널(중복 등록 방지)과
+      // 목록에서 뺀 채널(고르면 되돌린다)을 알려 준다
       annotate: async (channels) => {
+        const ids = channels.map((c) => c.id);
         const ws = getWeekRange(modalState.weekOffset).start;
-        const set = await weekTimetableChannels(channels.map((c) => c.id), ws);
+        const [set, dir] = await Promise.all([
+          weekTimetableChannels(ids, ws).catch(() => new Set()),
+          getChannelDirectory(),
+        ]);
+        const hidden = new Set(dir.hidden);
         const label = `${weekName(modalState.weekOffset)} 시간표 있음`;
-        return new Map([...set].map((id) => [id, [{ text: label, kind: "week" }]]));
+        const map = new Map();
+        for (const id of ids) {
+          const tags = [];
+          if (hidden.has(id)) tags.push({ text: "목록에서 뺀 채널 · 고르면 되돌려요", kind: "hidden", title: "고르면 등록 창 목록에 다시 넣어요" });
+          if (set.has(id)) tags.push({ text: label, kind: "week" });
+          if (tags.length) map.set(id, tags);
+        }
+        return map;
       },
-      onPick: (c) => addAndSelectChannel({ id: c.id, name: c.name, imageUrl: c.imageUrl }),
+      onPick: (c) => pickFromSearch({ id: c.id, name: c.name, imageUrl: c.imageUrl }),
     });
 
     // URL·채널 ID는 Enter로 확인 (이름 검색어의 Enter는 검색 쪽이 먼저 처리한다)
@@ -465,7 +487,7 @@
         return;
       }
       input.value = "";
-      addAndSelectChannel({ id, name: basic.name, imageUrl: basic.imageUrl });
+      await pickFromSearch({ id, name: basic.name, imageUrl: basic.imageUrl });
     });
     input.addEventListener("input", () => showChannelMsg(""));
   }

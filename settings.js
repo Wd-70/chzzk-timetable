@@ -246,7 +246,7 @@ function renderMethods() {
 }
 
 // ============================================================
-// 등록 창의 채널 목록 — 관리는 등록 창에서 (★ 고정 · × 빼기). 여기서는 뺀 채널 되돌리기만
+// 등록 창의 채널 목록 — 고정 · 빼기는 등록 창에서. 여기서는 뺀 채널을 펼쳐 보고 되돌린다
 // ============================================================
 
 function initChannels() {
@@ -259,8 +259,44 @@ function initChannels() {
 
 async function renderChannelLists() {
   const dir = await getChannelDirectory();
-  $("hiddenRow").hidden = dir.hidden.length === 0;
-  $("hiddenText").textContent = `등록 창에서 뺀 채널 ${dir.hidden.length}개`;
+  const section = $("hiddenSection");
+  section.hidden = dir.hidden.length === 0;
+  if (section.hidden) section.open = false;
+  $("hiddenCount").textContent = String(dir.hidden.length);
+  $("restoreAllHidden").hidden = dir.hidden.length < 2; // 하나뿐이면 그 줄의 되돌리기로 충분
+
+  // 새로 뺀 채널이 위로
+  $("hiddenList").replaceChildren(...[...dir.hidden].reverse().map(hiddenItem));
+}
+
+function hiddenItem(id) {
+  const img = h("img", { alt: "" });
+  const name = h("a", { class: "hidden-name", href: `https://chzzk.naver.com/${id}`, target: "_blank", rel: "noopener", title: id }, "…");
+  const item = h(
+    "li",
+    { class: "hidden-item" },
+    h("span", { class: "hidden-avatar" }, img),
+    name,
+    h(
+      "button",
+      {
+        type: "button",
+        class: "btn btn-quiet btn-sm",
+        onclick: async () => {
+          item.classList.add("is-leaving");
+          await restoreQuickChannel(id);
+          await renderChannelLists();
+          toast("되돌렸어요. 등록 창 목록에 다시 보여요");
+        },
+      },
+      "되돌리기"
+    )
+  );
+  getChannelBasicInfo(id).then((basic) => {
+    if (basic.imageUrl) img.src = basic.imageUrl;
+    name.textContent = basic.name || id;
+  });
+  return item;
 }
 
 // ============================================================

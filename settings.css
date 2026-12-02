@@ -749,14 +749,121 @@ kbd {
   height: 14px;
 }
 
-.hidden-row {
+/* 목록에서 뺀 채널 (펼쳐서 하나씩 · 모두 되돌리기) */
+.hidden-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.hidden-section summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.hidden-section summary::-webkit-details-marker {
+  display: none;
+}
+
+.hidden-section summary .ic {
+  width: 16px;
+  height: 16px;
+}
+
+.hidden-section summary:hover {
+  color: var(--text);
+}
+
+.hidden-section .chev {
+  transition: transform 0.15s;
+}
+
+.hidden-section[open] .chev {
+  transform: rotate(180deg);
+}
+
+.hidden-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.hidden-body .list-sub {
+  margin: 0;
+}
+
+.hidden-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hidden-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
-  color: var(--text-3);
-  font-size: 12.5px;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 6px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.hidden-avatar {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.hidden-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hidden-avatar img:not([src]) {
+  visibility: hidden;
+}
+
+.hidden-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.hidden-name:hover {
+  text-decoration: underline;
+}
+
+.hidden-item .btn-sm {
+  flex: none;
+}
+
+.hidden-item.is-leaving {
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity 0.18s, transform 0.18s;
 }
 
 /* ---------- 관리자: API 키 ---------- */

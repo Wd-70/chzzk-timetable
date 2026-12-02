@@ -120,8 +120,8 @@
                 <h3>등록 창의 채널 목록</h3>
               </div>
               <p class="sub-desc">
-                따로 관리하지 않아도 돼요. 시간표를 등록한 채널이 최근에 등록한 순서로 저절로 쌓여요.
-                자주 쓰는 채널은 등록 창에서 채널에 마우스를 올려 맨 앞에 고정하고, 필요 없는 채널은 빼면 돼요.
+                시간표를 등록한 채널이 최근에 등록한 순서로 등록 창에 쌓여요.
+                등록 창에서 채널에 마우스를 올려 자주 쓰는 채널은 맨 앞에 고정하고, 필요 없는 채널은 빼 두세요.
               </p>
               <div class="badge-demo" aria-hidden="true">
                 <span class="demo-badge is-pinned"><span class="demo-pin"><svg class="ic"><use href="#i-star" /></svg></span><span class="demo-avatar"></span><span class="demo-name">고정한 채널</span></span>
@@ -131,10 +131,19 @@
                   <span><svg class="ic"><use href="#i-x" /></svg>목록에서 빼기</span>
                 </span>
               </div>
-              <div class="hidden-row" id="hiddenRow" hidden>
-                <span id="hiddenText"></span>
-                <button id="restoreAllHidden" class="btn btn-quiet btn-sm" type="button">모두 되돌리기</button>
-              </div>
+              <details class="hidden-section" id="hiddenSection" hidden>
+                <summary>
+                  <svg class="ic"><use href="#i-eye-off" /></svg>
+                  <span>목록에서 뺀 채널</span>
+                  <span class="count" id="hiddenCount"></span>
+                  <svg class="ic chev"><use href="#i-down" /></svg>
+                </summary>
+                <div class="hidden-body">
+                  <p class="list-sub">되돌리면 등록 창 목록에 다시 보여요. 등록 창에서 검색해 골라도 되돌릴 수 있어요.</p>
+                  <ul class="hidden-list" id="hiddenList"></ul>
+                  <button id="restoreAllHidden" class="btn btn-quiet btn-sm" type="button">모두 되돌리기</button>
+                </div>
+              </details>
             </div>
           </div>
         </div>
