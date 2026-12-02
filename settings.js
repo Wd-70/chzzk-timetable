@@ -1,5 +1,15 @@
-// 설정 페이지 메인 로직
+// 설정 페이지
+//
+// 화면 구성
+//   치지직에서         — 라이브 화면 시간표 버튼 (팝업 아래 스위치와 같은 값)
+//   다른 사이트에서 등록 — 기능 켜기(모든 사이트 권한), 등록 창 여는 방법(조합키 · 우클릭), 등록 창에 바로 보일 채널
+//   관리자             — 이미지 직접 업로드 (FlareBridge 권한이 있는 관리자용 빌드에서만)
+// 모든 설정은 바꾸는 즉시 chrome.storage.local에 저장하고 토스트로 알린다.
+//
+// 의존: channel-directory.js(채널 목록), channel-search.js(이름 검색 · resolveChannel · parseChannelInput),
+//       utils.js(getChannelBasicInfo · getRelativeTime), image-host.js(직접 업로드 키)
 
+const INJECT_KEY = "injectButtonEnabled";
 const EXTERNAL_TOGGLE_KEY = "externalUploadEnabled";
 const MODIFIERS_KEY = "externalUploadModifiers";
 const SHORTCUT_ENABLED_KEY = "externalUploadShortcutEnabled";
@@ -9,463 +19,493 @@ const HOST_PATTERNS = ["https://*/*", "http://*/*"];
 // image-host.js와 같은 키를 쓴다
 const UPLOAD_KEY_STORAGE = "flarebridgeApiKey";
 const UPLOAD_FOR_ALL_STORAGE = "directUploadForAll";
+const MOD_LABELS = { ctrl: "Ctrl", alt: "Alt", shift: "Shift" };
 
-let previewChannelId = null;
+const $ = (id) => document.getElementById(id);
+const store = chrome.storage.local;
 
 document.addEventListener("DOMContentLoaded", async () => {
-  await initToggle();
-  await initTriggers();
-  await initModifiers();
-  await initDirectUpload();
+  $("versionLabel").textContent = `버전 ${chrome.runtime.getManifest().version}`;
+  await Promise.all([initInjectToggle(), initExternal(), initMethods(), initDirectUpload()]);
+  initChannels();
   await renderChannelLists();
-  setupChannelAdd();
-  document.getElementById("refreshAuto").addEventListener("click", onRefreshAuto);
-  document.getElementById("restoreAllHidden").addEventListener("click", async () => {
-    await clearHiddenChannels();
-    await renderChannelLists();
+
+  // 팝업 스위치나 등록 창(채널 추가)에서 바뀐 값도 바로 반영한다
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    if (changes[INJECT_KEY]) $("injectToggle").checked = changes[INJECT_KEY].newValue !== false;
+    if (changes[CHANNEL_DIRECTORY_KEY]) renderChannelLists();
   });
 });
 
 // ============================================================
-// 이미지 직접 업로드 (FlareBridge API 키)
+// 공용
 // ============================================================
 
-async function initDirectUpload() {
-  // 배포판(FlareBridge 권한 없음)에서는 키 입력 카드를 보여 주지 않는다
-  if (!isImageHostSupported()) {
-    document.getElementById("uploadSection").style.display = "none";
-    return;
+function h(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on") && typeof value === "function") node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
   }
-  const keyInput = document.getElementById("uploadApiKeyInput");
-  const saveBtn = document.getElementById("saveUploadKeyBtn");
-  const allToggle = document.getElementById("uploadForAllToggle");
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(typeof child === "string" ? document.createTextNode(child) : child);
+  }
+  return node;
+}
 
-  const stored = await chrome.storage.local.get([
-    UPLOAD_KEY_STORAGE,
-    UPLOAD_FOR_ALL_STORAGE,
-  ]);
+function icon(name) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "ic");
+  const use = document.createElementNS(NS, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.appendChild(use);
+  return svg;
+}
 
-  // 저장된 키 원문은 되돌려 보여주지 않고 어떤 키가 쓰이는지만 알린다
-  await refreshUploadKeyStatus(!!stored[UPLOAD_KEY_STORAGE], keyInput);
+let toastTimer = 0;
+function toast(message, { error = false } = {}) {
+  const el = $("toast");
+  el.replaceChildren(icon(error ? "alert" : "check"), document.createTextNode(message));
+  el.className = `toast ${error ? "err" : ""}`.trim();
+  el.hidden = false;
+  // 같은 토스트를 다시 띄울 때도 애니메이션이 다시 돌게
+  el.style.animation = "none";
+  void el.offsetWidth;
+  el.style.animation = "";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), error ? 3600 : 1800);
+}
 
-  allToggle.checked = stored[UPLOAD_FOR_ALL_STORAGE] === true;
+const saved = () => toast("저장했어요");
 
-  saveBtn.addEventListener("click", async () => {
-    const value = keyInput.value.trim();
+// ============================================================
+// 치지직에서 — 라이브 화면 시간표 버튼
+// ============================================================
 
-    if (!value) {
-      await chrome.storage.local.remove(UPLOAD_KEY_STORAGE);
-      await refreshUploadKeyStatus(false, keyInput);
-      return;
-    }
-
-    await chrome.storage.local.set({ [UPLOAD_KEY_STORAGE]: value });
-    keyInput.value = "";
-    await refreshUploadKeyStatus(true, keyInput);
+async function initInjectToggle() {
+  const toggle = $("injectToggle");
+  const stored = await store.get(INJECT_KEY);
+  toggle.checked = stored[INJECT_KEY] !== false; // 기본 켜짐
+  toggle.addEventListener("change", async () => {
+    await store.set({ [INJECT_KEY]: toggle.checked });
+    toast(toggle.checked ? "라이브 화면에 시간표 버튼을 보여 줄게요" : "라이브 화면의 시간표 버튼을 숨겼어요");
   });
-
-  allToggle.addEventListener("change", async () => {
-    await chrome.storage.local.set({
-      [UPLOAD_FOR_ALL_STORAGE]: allToggle.checked,
-    });
-  });
-}
-
-/**
- * 실제로 어떤 키가 쓰이는지 표시한다.
- * 직접 입력한 키 > image-host-config.js의 기본 키 > 없음
- */
-async function refreshUploadKeyStatus(hasOverride, keyInput) {
-  const effectiveKey = await getImageHostApiKey();
-
-  if (hasOverride) {
-    keyInput.placeholder = "입력한 키 사용 중 (변경하려면 새 키 입력)";
-    setUploadKeyStatus("✅ 직접 입력한 API 키를 사용합니다.", "ok");
-    return;
-  }
-
-  keyInput.placeholder = "기본 키 사용 중 (바꾸려면 새 키 입력)";
-  if (effectiveKey) {
-    setUploadKeyStatus("✅ 내장된 기본 API 키를 사용합니다.", "ok");
-  } else {
-    setUploadKeyStatus(
-      "사용 가능한 API 키가 없습니다. 키를 입력해야 직접 업로드를 쓸 수 있습니다.",
-      "err"
-    );
-  }
-}
-
-function setUploadKeyStatus(message, kind) {
-  const el = document.getElementById("uploadKeyStatus");
-  if (!el) return;
-  el.textContent = message;
-  el.className = kind ? `status-line ${kind}` : "status-line";
 }
 
 // ============================================================
-// 트리거 (단축키 / 우클릭) ON/OFF
+// 다른 사이트에서 등록 — 켜기 (모든 사이트 권한)
 // ============================================================
 
-async function initTriggers() {
-  const stored = await chrome.storage.local.get([
-    SHORTCUT_ENABLED_KEY,
-    CONTEXT_MENU_ENABLED_KEY,
-  ]);
-  const shortcutEl = document.getElementById("shortcutToggle");
-  const ctxEl = document.getElementById("contextMenuToggle");
-
-  // 기본값 true (저장 안 되어 있으면 켜짐)
-  shortcutEl.checked = stored[SHORTCUT_ENABLED_KEY] !== false;
-  ctxEl.checked = stored[CONTEXT_MENU_ENABLED_KEY] !== false;
-
-  applyShortcutSectionState(shortcutEl.checked);
-
-  const warnEl = document.getElementById("triggerWarning");
-
-  const onChange = async (target) => {
-    // 둘 다 OFF 방지
-    if (!shortcutEl.checked && !ctxEl.checked) {
-      warnEl.textContent = "적어도 한 가지 방법은 켜져 있어야 합니다.";
-      target.checked = true;
-      return;
-    }
-    warnEl.textContent = "";
-    await chrome.storage.local.set({
-      [SHORTCUT_ENABLED_KEY]: shortcutEl.checked,
-      [CONTEXT_MENU_ENABLED_KEY]: ctxEl.checked,
-    });
-    applyShortcutSectionState(shortcutEl.checked);
-  };
-
-  shortcutEl.addEventListener("change", (e) => onChange(e.target));
-  ctxEl.addEventListener("change", (e) => onChange(e.target));
-}
-
-function applyShortcutSectionState(enabled) {
-  const section = document.getElementById("shortcutSection");
-  section.style.opacity = enabled ? "" : "0.45";
-  section.style.pointerEvents = enabled ? "" : "none";
-  const hint = document.getElementById("shortcutHint");
-  if (hint) {
-    hint.textContent = enabled
-      ? "설정한 조합키를 누른 채로 이미지를 클릭"
-      : "꺼져 있음";
-  }
-}
-
-// ============================================================
-// 단축키 modifier 설정
-// ============================================================
-
-async function initModifiers() {
-  const stored = await chrome.storage.local.get(MODIFIERS_KEY);
-  const mods = { ...DEFAULT_MODIFIERS, ...(stored[MODIFIERS_KEY] || {}) };
-
-  const altEl = document.getElementById("modAlt");
-  const ctrlEl = document.getElementById("modCtrl");
-  const shiftEl = document.getElementById("modShift");
-
-  altEl.checked = mods.alt;
-  ctrlEl.checked = mods.ctrl;
-  shiftEl.checked = mods.shift;
-
-  const onChange = async () => {
-    const next = {
-      alt: altEl.checked,
-      ctrl: ctrlEl.checked,
-      shift: shiftEl.checked,
-    };
-    const warnEl = document.getElementById("modWarning");
-    if (!next.alt && !next.ctrl && !next.shift) {
-      warnEl.textContent = "최소 한 개 이상의 조합키를 선택해야 합니다. 마지막 선택을 유지합니다.";
-      // 이전 상태로 되돌림
-      const prev = (await chrome.storage.local.get(MODIFIERS_KEY))[MODIFIERS_KEY] || DEFAULT_MODIFIERS;
-      altEl.checked = prev.alt;
-      ctrlEl.checked = prev.ctrl;
-      shiftEl.checked = prev.shift;
-      return;
-    }
-    warnEl.textContent =
-      next.ctrl || next.shift
-        ? "Ctrl/Shift+클릭은 브라우저의 새 탭/창 열기와 겹칠 수 있습니다."
-        : "";
-    await chrome.storage.local.set({ [MODIFIERS_KEY]: next });
-  };
-
-  altEl.addEventListener("change", onChange);
-  ctrlEl.addEventListener("change", onChange);
-  shiftEl.addEventListener("change", onChange);
-  // 초기 안내
-  if (mods.ctrl || mods.shift) {
-    document.getElementById("modWarning").textContent =
-      "Ctrl/Shift+클릭은 브라우저의 새 탭/창 열기와 겹칠 수 있습니다.";
-  }
-}
-
-// ============================================================
-// 토글 (외부 사이트 업로드 권한)
-// ============================================================
-
-async function initToggle() {
-  const toggle = document.getElementById("externalToggle");
-  const stored = await chrome.storage.local.get(EXTERNAL_TOGGLE_KEY);
+async function initExternal() {
+  const toggle = $("externalToggle");
+  const stored = await store.get(EXTERNAL_TOGGLE_KEY);
   const enabled = !!stored[EXTERNAL_TOGGLE_KEY];
 
-  // 현재 권한 상태와 storage 동기화 (수동으로 권한 회수했을 수도 있음)
+  // 권한을 크롬 설정에서 직접 회수했을 수도 있어 실제 권한과 맞춘다
   const hasPermission = await chrome.permissions.contains({ origins: HOST_PATTERNS });
   const effective = enabled && hasPermission;
-  if (enabled !== effective) {
-    await chrome.storage.local.set({ [EXTERNAL_TOGGLE_KEY]: effective });
-  }
+  if (enabled !== effective) await store.set({ [EXTERNAL_TOGGLE_KEY]: effective });
 
   toggle.checked = effective;
-  updateToggleStatus(effective);
-
-  toggle.addEventListener("change", onToggleChange);
+  applyExternalState(effective);
+  toggle.addEventListener("change", onExternalChange);
 }
 
-async function onToggleChange(e) {
+async function onExternalChange(e) {
   const toggle = e.target;
   const wantOn = toggle.checked;
   toggle.disabled = true;
-
   try {
     if (wantOn) {
       const granted = await chrome.permissions.request({ origins: HOST_PATTERNS });
       if (!granted) {
         toggle.checked = false;
-        updateToggleStatus(false, "권한이 거부되었습니다.");
+        applyExternalState(false, "권한을 허용하지 않아 켜지 못했어요.");
         return;
       }
       const res = await chrome.runtime.sendMessage({ action: "registerExternalUpload" });
-      if (!res || !res.ok) {
+      if (!res?.ok) {
         await chrome.permissions.remove({ origins: HOST_PATTERNS }).catch(() => {});
         toggle.checked = false;
-        updateToggleStatus(false, "스크립트 등록 실패: " + (res?.error || "unknown"));
+        applyExternalState(false, `켜지 못했어요: ${res?.error || "알 수 없는 오류"}`);
         return;
       }
-      await chrome.storage.local.set({ [EXTERNAL_TOGGLE_KEY]: true });
-      updateToggleStatus(true);
+      await store.set({ [EXTERNAL_TOGGLE_KEY]: true });
+      applyExternalState(true);
+      toast("켰어요. 새로 여는 페이지부터 쓸 수 있어요");
     } else {
       await chrome.runtime.sendMessage({ action: "unregisterExternalUpload" });
       await chrome.permissions.remove({ origins: HOST_PATTERNS }).catch(() => {});
-      await chrome.storage.local.set({ [EXTERNAL_TOGGLE_KEY]: false });
-      updateToggleStatus(false);
+      await store.set({ [EXTERNAL_TOGGLE_KEY]: false });
+      applyExternalState(false);
+      toast("껐어요. 모든 사이트 권한도 돌려줬어요");
     }
   } finally {
     toggle.disabled = false;
   }
 }
 
-function updateToggleStatus(enabled, errorMsg) {
-  const el = document.getElementById("toggleStatus");
-  if (errorMsg) {
-    el.className = "status-line err";
-    el.textContent = errorMsg;
-  } else if (enabled) {
-    el.className = "status-line ok";
-    el.textContent = "● 활성화됨 — 외부 사이트에서 Alt+클릭으로 이미지 등록 가능합니다.";
+function applyExternalState(on, errorMessage = "") {
+  $("externalCard").classList.toggle("is-on", on);
+  $("methodsCard").classList.toggle("is-off", !on);
+  const status = $("externalStatus");
+  if (errorMessage) {
+    status.className = "status err";
+    status.textContent = errorMessage;
+  } else if (on) {
+    status.className = "status ok";
+    status.textContent = "켜져 있어요 — 이미 열려 있던 탭은 새로 고침한 뒤부터 쓸 수 있어요.";
   } else {
-    el.className = "status-line";
-    el.textContent = "비활성화됨";
+    status.className = "status";
+    status.textContent = "꺼져 있어요";
   }
 }
 
 // ============================================================
-// 채널 디렉토리 표시
+// 등록 창 여는 방법 — 조합키 + 클릭 / 우클릭 메뉴
 // ============================================================
+
+let mods = { ...DEFAULT_MODIFIERS };
+
+async function initMethods() {
+  const stored = await store.get([SHORTCUT_ENABLED_KEY, CONTEXT_MENU_ENABLED_KEY, MODIFIERS_KEY]);
+  const shortcut = $("shortcutToggle");
+  const ctx = $("contextMenuToggle");
+  shortcut.checked = stored[SHORTCUT_ENABLED_KEY] !== false; // 기본 켜짐
+  ctx.checked = stored[CONTEXT_MENU_ENABLED_KEY] !== false;
+  mods = { ...DEFAULT_MODIFIERS, ...(stored[MODIFIERS_KEY] || {}) };
+
+  const onTrigger = async (changed) => {
+    // 둘 다 끄면 등록 창을 열 방법이 없다
+    if (!shortcut.checked && !ctx.checked) {
+      changed.checked = true;
+      toast("둘 중 하나는 켜 두어야 등록 창을 열 수 있어요", { error: true });
+      return;
+    }
+    await store.set({ [SHORTCUT_ENABLED_KEY]: shortcut.checked, [CONTEXT_MENU_ENABLED_KEY]: ctx.checked });
+    renderMethods();
+    saved();
+  };
+  shortcut.addEventListener("change", () => onTrigger(shortcut));
+  ctx.addEventListener("change", () => onTrigger(ctx));
+
+  document.querySelectorAll("#keysRow .key[data-mod]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const key = btn.dataset.mod;
+      const next = { ...mods, [key]: !mods[key] };
+      if (!next.alt && !next.ctrl && !next.shift) {
+        toast("조합키는 하나 이상 골라야 해요", { error: true });
+        return;
+      }
+      mods = next;
+      await store.set({ [MODIFIERS_KEY]: mods });
+      renderMethods();
+      saved();
+    });
+  });
+
+  renderMethods();
+}
+
+/** 고른 조합키를 사람이 읽는 글자로 (Ctrl + Alt + Shift 순) */
+function comboText() {
+  return ["ctrl", "alt", "shift"].filter((k) => mods[k]).map((k) => MOD_LABELS[k]).join(" + ");
+}
+
+function renderMethods() {
+  const shortcutOn = $("shortcutToggle").checked;
+  const ctxOn = $("contextMenuToggle").checked;
+  const combo = comboText();
+
+  document.querySelectorAll("#keysRow .key[data-mod]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(!!mods[btn.dataset.mod]));
+  });
+  $("keysRow").classList.toggle("is-off", !shortcutOn);
+  $("shortcutDesc").textContent = shortcutOn
+    ? `${combo}를 누른 채 이미지를 클릭하면 등록 창이 열려요.`
+    : "꺼져 있어요.";
+
+  // 사용 순서 2단계: 켜 둔 방법을 그대로 보여 준다
+  const ways = [];
+  if (shortcutOn) ways.push(`${combo} + 클릭`);
+  if (ctxOn) ways.push("우클릭 메뉴");
+  $("stepTrigger").textContent = ways.join(" 또는 ");
+
+  // 이미지가 링크일 때 브라우저 동작과 겹친다
+  const clash = [];
+  if (mods.ctrl) clash.push("Ctrl + 클릭은 새 탭 열기");
+  if (mods.shift) clash.push("Shift + 클릭은 새 창 열기");
+  const warn = $("modWarning");
+  warn.hidden = !shortcutOn || clash.length === 0;
+  warn.textContent = clash.length ? `이미지에 링크가 걸려 있으면 ${clash.join(", ")}와 겹칠 수 있어요.` : "";
+}
+
+// ============================================================
+// 등록 창에 바로 보일 채널 (channel-directory.js)
+// ============================================================
+
+let channelSearch = null;
+
+function initChannels() {
+  const input = $("addChannelInput");
+
+  channelSearch = attachChannelSearch(input, {
+    anchor: $("addSearchSlot"),
+    size: 6,
+    onPick: (c) => addChannel(c.id, c.name),
+    disabledReason: (c) => (currentListed.has(c.id) ? "이미 있어요" : null),
+  });
+
+  input.addEventListener("input", () => setAddMessage(""));
+  // 검색어가 아닌 주소 · ID의 Enter는 여기서 (검색어 Enter는 channel-search가 먼저 가져간다)
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addFromInput();
+    }
+  });
+  $("addChannelBtn").addEventListener("click", addFromInput);
+  $("refreshAuto").addEventListener("click", onRefreshAuto);
+  $("restoreAllHidden").addEventListener("click", async () => {
+    await clearHiddenChannels();
+    await renderChannelLists();
+    toast("숨긴 채널을 모두 다시 보이게 했어요");
+  });
+}
+
+function setAddMessage(text, kind = "") {
+  const el = $("addMessage");
+  el.textContent = text;
+  el.className = `field-msg ${kind}`.trim();
+  el.hidden = !text;
+}
+
+async function addFromInput() {
+  const input = $("addChannelInput");
+  const raw = input.value.trim();
+  if (!raw) {
+    input.focus();
+    return;
+  }
+  if (/^https?:\/\//i.test(raw) && !raw.includes("chzzk.naver.com")) {
+    channelSearch.close();
+    setAddMessage("치지직 채널 주소가 아니에요. chzzk.naver.com 주소나 채널 이름을 넣어 주세요.", "err");
+    return;
+  }
+  if (channelSearch.isSearching()) {
+    if (!channelSearch.pickBest()) setAddMessage("검색 결과에서 채널을 골라 주세요.");
+    return;
+  }
+  const id = parseChannelInput(raw);
+  if (!id) {
+    setAddMessage("채널 이름, 치지직 주소, 또는 32자리 채널 ID를 넣어 주세요.", "err");
+    return;
+  }
+  setAddMessage("채널을 확인하는 중…");
+  const channel = await resolveChannel(id);
+  if (!channel) {
+    setAddMessage("그런 채널을 찾지 못했어요. 주소나 ID를 다시 확인해 주세요.", "err");
+    return;
+  }
+  input.value = "";
+  await addChannel(channel.id, channel.name);
+}
+
+let lastAdded = null;
+
+async function addChannel(id, name = "") {
+  const added = await addManualChannel(id);
+  if (!added) {
+    setAddMessage(`${name || "이 채널"}은(는) 이미 직접 추가한 채널에 있어요.`);
+    return;
+  }
+  setAddMessage("");
+  lastAdded = id;
+  await renderChannelLists();
+  toast(`${name || "채널"}을(를) 추가했어요`);
+}
+
+let currentListed = new Set();
 
 async function renderChannelLists() {
   const dir = await getChannelDirectory();
-  const hiddenSet = new Set(dir.hidden);
-  const visibleAuto = dir.auto.filter((id) => !hiddenSet.has(id));
+  const hidden = new Set(dir.hidden);
+  const manual = dir.manual;
+  const manualSet = new Set(manual);
+  // 직접 추가한 채널은 위에서 보여 주므로 아래 자동 목록에서는 뺀다
+  const auto = dir.auto.filter((id) => !hidden.has(id) && !manualSet.has(id));
+  currentListed = new Set([...manual, ...auto]);
+  channelSearch?.refresh();
 
-  renderList("manualList", dir.manual, {
-    emptyText: "아직 수동 추가한 채널이 없습니다.",
-    actionLabel: "제거",
-    actionTitle: "수동 목록에서 제거",
-    onAction: async (id) => {
-      await removeManualChannel(id);
-      await renderChannelLists();
-    },
+  $("manualCount").textContent = manual.length ? String(manual.length) : "";
+  $("autoCount").textContent = auto.length ? String(auto.length) : "";
+
+  renderChips($("manualList"), manual, {
+    empty: "아직 없어요. 위 검색칸에서 자주 등록하는 채널을 추가해 보세요.",
+    action: (id) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "chip-action danger",
+          title: "목록에서 빼기",
+          "aria-label": "목록에서 빼기",
+          onclick: async () => {
+            await removeManualChannel(id);
+            await renderChannelLists();
+            toast("목록에서 뺐어요");
+          },
+        },
+        icon("x")
+      ),
   });
 
-  renderList("autoList", visibleAuto, {
-    emptyText: dir.auto.length === 0
-      ? "아직 업로드한 시간표가 없습니다."
-      : "표시할 채널이 없습니다 (모두 감춰짐).",
-    actionLabel: "×",
-    actionTitle: "감춤 (자동 새로고침에도 보이지 않음)",
-    onAction: async (id) => {
-      await hideAutoChannel(id);
-      await renderChannelLists();
-    },
+  renderChips($("autoList"), auto, {
+    empty: dir.auto.length ? "모두 숨겼어요." : "아직 등록한 시간표가 없어요.",
+    action: (id) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "chip-action",
+          title: "숨기기 — 다시 불러와도 보이지 않아요",
+          "aria-label": "숨기기",
+          onclick: async () => {
+            await hideAutoChannel(id);
+            await renderChannelLists();
+            toast("숨겼어요. 아래 ‘숨긴 채널’에서 다시 보이게 할 수 있어요");
+          },
+        },
+        icon("eye-off")
+      ),
   });
 
-  // 감춘 채널 섹션은 있을 때만 표시
-  const hiddenSection = document.getElementById("hiddenSection");
-  const hiddenCountEl = document.getElementById("hiddenCount");
-  if (dir.hidden.length === 0) {
-    hiddenSection.style.display = "none";
-  } else {
-    hiddenSection.style.display = "block";
-    hiddenCountEl.textContent = `(${dir.hidden.length})`;
-    renderList("hiddenList", dir.hidden, {
-      emptyText: "",
-      actionLabel: "복원",
-      actionTitle: "다시 표시",
-      onAction: async (id) => {
-        await unhideChannel(id);
-        await renderChannelLists();
-      },
-    });
-  }
+  $("autoSub").textContent = dir.lastFetchedAt
+    ? `시간표를 등록하면 자동으로 채워져요 · 마지막으로 불러온 때 ${getRelativeTime(new Date(dir.lastFetchedAt))}`
+    : "시간표를 등록하면 자동으로 채워져요. 필요 없는 채널은 숨길 수 있어요.";
+
+  const hiddenSection = $("hiddenSection");
+  hiddenSection.hidden = dir.hidden.length === 0;
+  $("hiddenCount").textContent = String(dir.hidden.length);
+  renderChips($("hiddenList"), dir.hidden, {
+    empty: "",
+    action: (id) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "chip-action text",
+          onclick: async () => {
+            await unhideChannel(id);
+            await renderChannelLists();
+            toast("다시 보이게 했어요");
+          },
+        },
+        "다시 보이기"
+      ),
+  });
 }
 
-function renderList(containerId, channelIds, options) {
-  const container = document.getElementById(containerId);
-  container.innerHTML = "";
-
-  if (channelIds.length === 0) {
-    if (options.emptyText) {
-      const empty = document.createElement("div");
-      empty.className = "empty";
-      empty.textContent = options.emptyText;
-      container.appendChild(empty);
-    }
+function renderChips(container, ids, { empty, action }) {
+  if (!ids.length) {
+    container.replaceChildren(empty ? h("div", { class: "empty" }, empty) : "");
     return;
   }
-
-  for (const channelId of channelIds) {
-    const card = document.createElement("div");
-    card.className = "channel-card";
-
-    const img = document.createElement("img");
-    img.alt = "";
-    card.appendChild(img);
-
-    const info = document.createElement("div");
-    info.className = "info";
-    const name = document.createElement("div");
-    name.className = "name";
-    name.textContent = channelId;
-    const idEl = document.createElement("div");
-    idEl.className = "id";
-    idEl.textContent = channelId;
-    info.appendChild(name);
-    info.appendChild(idEl);
-    card.appendChild(info);
-
-    if (options.onAction) {
-      const btn = document.createElement("button");
-      btn.className = "remove-btn";
-      btn.title = options.actionTitle || "";
-      btn.textContent = options.actionLabel || "×";
-      btn.addEventListener("click", () => options.onAction(channelId));
-      card.appendChild(btn);
-    }
-
-    container.appendChild(card);
-
-    getChannelBasicInfo(channelId).then((basic) => {
-      if (basic.imageUrl) img.src = basic.imageUrl;
-      name.textContent = basic.name || channelId;
-    });
-  }
+  container.replaceChildren(
+    ...ids.map((id) => {
+      const img = h("img", { alt: "" });
+      const link = h("a", { href: `https://chzzk.naver.com/${id}`, target: "_blank", rel: "noopener", title: id }, "…");
+      const chip = h(
+        "span",
+        { class: `chip ${id === lastAdded ? "is-new" : ""}`.trim() },
+        h("span", { class: "chip-avatar" }, img),
+        h("span", { class: "chip-name" }, link),
+        action(id)
+      );
+      getChannelBasicInfo(id).then((basic) => {
+        if (basic.imageUrl) img.src = basic.imageUrl;
+        link.textContent = basic.name || id;
+      });
+      return chip;
+    })
+  );
 }
 
 async function onRefreshAuto() {
-  const btn = document.getElementById("refreshAuto");
+  const btn = $("refreshAuto");
   btn.disabled = true;
-  const original = btn.textContent;
-  btn.textContent = "새로고침 중…";
+  btn.classList.add("is-busy");
   try {
     await chrome.runtime.sendMessage({ action: "refreshUploadedChannels" });
     await renderChannelLists();
+    toast("내가 등록한 채널을 다시 불러왔어요");
+  } catch (error) {
+    toast("불러오지 못했어요. 잠시 뒤 다시 해 주세요", { error: true });
   } finally {
     btn.disabled = false;
-    btn.textContent = original;
+    btn.classList.remove("is-busy");
   }
 }
 
 // ============================================================
-// 채널 추가 (URL/ID 입력 + 미리보기)
+// 관리자 — 이미지 직접 업로드 (FlareBridge API 키)
 // ============================================================
 
-function setupChannelAdd() {
-  const input = document.getElementById("addChannelInput");
-  const btn = document.getElementById("addChannelBtn");
-  const errEl = document.getElementById("addError");
+async function initDirectUpload() {
+  // 배포판(FlareBridge 권한 없음)에서는 보여 주지 않는다
+  if (!isImageHostSupported()) return;
+  $("uploadSection").hidden = false;
 
-  let debounceTimer = null;
-  input.addEventListener("input", () => {
-    errEl.textContent = "";
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(updatePreview, 250);
-  });
+  const keyInput = $("uploadApiKeyInput");
+  const allToggle = $("uploadForAllToggle");
+  const stored = await store.get([UPLOAD_KEY_STORAGE, UPLOAD_FOR_ALL_STORAGE]);
+  allToggle.checked = stored[UPLOAD_FOR_ALL_STORAGE] === true;
+  await renderUploadKey(!!stored[UPLOAD_KEY_STORAGE]);
 
-  btn.addEventListener("click", async () => {
-    errEl.textContent = "";
-    const id = parseChannelInput(input.value.trim());
-    if (!id) {
-      errEl.textContent = "치지직 URL 또는 32자 채널 ID를 입력해주세요.";
+  const save = async () => {
+    const value = keyInput.value.trim();
+    if (!value) {
+      keyInput.focus();
       return;
     }
-    const added = await addManualChannel(id);
-    if (!added) {
-      errEl.textContent = "이미 추가된 채널입니다.";
-      return;
-    }
-    input.value = "";
-    document.getElementById("addPreview").innerHTML = "";
-    previewChannelId = null;
-    await renderChannelLists();
+    await store.set({ [UPLOAD_KEY_STORAGE]: value });
+    keyInput.value = "";
+    await renderUploadKey(true);
+    toast("입력한 키를 저장했어요");
+  };
+  $("saveUploadKeyBtn").addEventListener("click", save);
+  keyInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") save();
+  });
+  $("resetUploadKeyBtn").addEventListener("click", async () => {
+    await store.remove(UPLOAD_KEY_STORAGE);
+    await renderUploadKey(false);
+    toast("기본 키로 되돌렸어요");
+  });
+  allToggle.addEventListener("change", async () => {
+    await store.set({ [UPLOAD_FOR_ALL_STORAGE]: allToggle.checked });
+    saved();
   });
 }
 
-function parseChannelInput(raw) {
-  if (!raw) return null;
-  // URL이면 extractChannelId 사용
-  if (raw.includes("chzzk.naver.com")) {
-    return extractChannelId(raw);
+/** 지금 어떤 키가 쓰이는지 (저장된 키 원문은 다시 보여 주지 않는다) */
+async function renderUploadKey(hasOverride) {
+  const status = $("uploadKeyStatus");
+  const effective = await getImageHostApiKey();
+  $("resetUploadKeyBtn").hidden = !hasOverride;
+  if (hasOverride) {
+    status.className = "pill ok";
+    status.textContent = "입력한 키 사용 중";
+  } else if (effective) {
+    status.className = "pill ok";
+    status.textContent = "기본 키 사용 중";
+  } else {
+    status.className = "pill err";
+    status.textContent = "키 없음 — 입력해야 업로드할 수 있어요";
   }
-  // 영숫자 ID — 치지직 채널 ID는 32자 hex가 일반적이지만 길이 검증은 느슨하게
-  if (/^[a-zA-Z0-9]{8,}$/.test(raw)) return raw;
-  return null;
-}
-
-async function updatePreview() {
-  const input = document.getElementById("addChannelInput");
-  const previewEl = document.getElementById("addPreview");
-  const id = parseChannelInput(input.value.trim());
-
-  if (!id) {
-    previewEl.innerHTML = "";
-    previewChannelId = null;
-    return;
-  }
-  if (id === previewChannelId) return;
-  previewChannelId = id;
-
-  previewEl.innerHTML = '<span class="muted">로딩 중…</span>';
-  const basic = await getChannelBasicInfo(id);
-  if (previewChannelId !== id) return; // race
-
-  previewEl.innerHTML = "";
-  const img = document.createElement("img");
-  if (basic.imageUrl) img.src = basic.imageUrl;
-  const name = document.createElement("div");
-  name.innerHTML = `<strong>${escapeHtml(basic.name || id)}</strong> <span class="muted">${escapeHtml(id)}</span>`;
-  previewEl.appendChild(img);
-  previewEl.appendChild(name);
-}
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  }[c]));
 }
