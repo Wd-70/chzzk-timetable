@@ -44,6 +44,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     isAdminUser = !!(currentUserId && (await checkIsAdmin(currentUserId)));
     document.getElementById('adminPageLink').hidden = !isAdminUser;
     document.getElementById('adminLinkSeparator').hidden = !isAdminUser;
+    Platform.onAdminChecked?.(isAdminUser); // 웹앱: 하단 '관리' 탭
 
     // 확장: 팝업을 연 탭 주소 / 웹앱: 페이지 주소(/채널ID, /live/…, /video/…)
     const pageUrl = await Platform.currentPageUrl();

@@ -12,67 +12,10 @@
 //   - 뒤로 가기: 앱처럼 — 창(시트 · 전체화면 뷰어)은 뒤로 가기로 닫히고, 채널끼리 옮겨 다닌 건 쌓이지 않으며,
 //     목록으로 돌아오면 스크롤 · 펼친 그룹이 그대로 (아래 '화면 기록' 참고)
 //   - 하단 탭: 홈(/) · 그룹(/groups) · 더보기(/more) — 선택 화면을 셋으로 나눠 보여 준다 (아래 '하단 탭')
+//     관리자면 '관리' 탭이 하나 더 생기고, 누르면 관리자 화면(/admin — admin-web.js)으로 간다
 //
 // 공용 모듈보다 먼저 불러와야 한다. (화면 코드는 함수 안에서만 DOM을 만진다)
-
-function chzzkApiUrl(path) {
-  return '/api/chzzk/' + String(path).replace(/^\/+/, '');
-}
-
-const STORE_PREFIX = 'ctt:';
-
-function storeRead(key) {
-  try {
-    const raw = localStorage.getItem(STORE_PREFIX + key);
-    return raw == null ? undefined : JSON.parse(raw);
-  } catch {
-    return undefined; // 사생활 보호 모드 등으로 막혔거나 깨진 값
-  }
-}
-
-/** chrome.storage.local과 같은 모양: get(키 | 키 배열 | null) → { 키: 값 } */
-const AppStorage = {
-  async get(keys) {
-    let list;
-    if (keys == null) {
-      list = [];
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && k.startsWith(STORE_PREFIX)) list.push(k.slice(STORE_PREFIX.length));
-        }
-      } catch {
-        // 저장소를 못 쓰는 환경
-      }
-    } else {
-      list = [].concat(keys);
-    }
-    const out = {};
-    for (const k of list) {
-      const v = storeRead(k);
-      if (v !== undefined) out[k] = v;
-    }
-    return out;
-  },
-  async set(items) {
-    for (const [k, v] of Object.entries(items)) {
-      try {
-        localStorage.setItem(STORE_PREFIX + k, JSON.stringify(v));
-      } catch {
-        // 용량 초과 등 — 캐시라 잃어도 된다
-      }
-    }
-  },
-  async remove(keys) {
-    for (const k of [].concat(keys)) {
-      try {
-        localStorage.removeItem(STORE_PREFIX + k);
-      } catch {
-        // 무시
-      }
-    }
-  },
-};
+// chzzkApiUrl · AppStorage는 관리자 화면(/admin)도 쓰므로 platform-core.js에 있다 (이 파일보다 먼저 불러온다).
 
 const CHZZK_ORIGIN = 'https://chzzk.naver.com';
 const CHANNEL_PATH = /^\/(?:live\/)?([0-9a-f]{32})\/?$/i;
@@ -404,7 +347,21 @@ const Platform = {
   },
 
   openSettings() {},
-  openAdmin() {},
+
+  /** 관리자 화면(/admin)은 따로 된 페이지 — '← 앱'이 뒤로 가기로 돌아오도록 앱에서 왔다고 적어 둔다 */
+  openAdmin() {
+    try {
+      sessionStorage.setItem(ADMIN_FROM_APP_KEY, '1');
+    } catch {
+      // 못 적으면 '← 앱'이 첫 화면으로 새로 연다
+    }
+    location.href = '/admin';
+  },
+
+  /** popup.js가 관리자 권한을 확인한 뒤 부른다 */
+  onAdminChecked(isAdmin) {
+    AdminTab.show(isAdmin);
+  },
 
   openTimetable(imageUrl, timetableId = null) {
     WebViewer.open(imageUrl, timetableId);
@@ -637,9 +594,93 @@ const Tabs = {
       b.addEventListener('click', () => this.select(tab));
       bar.appendChild(b);
     }
+    bar.appendChild(AdminTab.build());
     document.body.appendChild(bar);
   },
 };
+
+// ============================================================
+// 관리 탭 — 관리자 권한이 확인되면 보인다. 누르면 관리자 화면(/admin)으로 넘어간다.
+// 배지: 검토함에서 기다리는 일 수 (신고 · 그룹 제보 · 확인 안 한 숨김 — admin-service.js counts와 같은 기준)
+// ============================================================
+
+const ADMIN_FROM_APP_KEY = 'ctt:adminFromApp';
+
+const AdminTab = {
+  _btn: null,
+  _badge: null,
+  _counted: 0,
+
+  build() {
+    const b = el('button', 'web-tab web-tab-admin');
+    b.type = 'button';
+    b.dataset.tab = 'admin';
+    b.hidden = true;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ic');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z');
+    svg.appendChild(path);
+    const icon = el('span', 'web-tab-icon');
+    this._badge = el('span', 'web-tab-badge');
+    this._badge.hidden = true;
+    icon.append(svg, this._badge);
+    b.append(icon, el('span', '', '관리'));
+    b.addEventListener('click', () => Platform.openAdmin());
+    this._btn = b;
+    return b;
+  },
+
+  show(isAdmin) {
+    if (!this._btn) return;
+    this._btn.hidden = !isAdmin;
+    document.body.classList.toggle('is-admin', !!isAdmin);
+    if (isAdmin) this.refresh();
+  },
+
+  /** 검토함 배지 — 1분에 한 번까지 센다 */
+  async refresh() {
+    if (this._btn?.hidden || Date.now() - this._counted < 60e3) return;
+    this._counted = Date.now();
+    try {
+      const n = await countAdminInbox();
+      this._badge.textContent = n > 99 ? '99+' : String(n);
+      this._badge.hidden = n === 0;
+    } catch (error) {
+      console.warn('관리 배지 개수 조회 실패:', error);
+      this._counted = 0;
+    }
+  },
+};
+
+async function countAdminInbox() {
+  const count = async (q) => {
+    try {
+      return (await q.count().get()).data().count;
+    } catch {
+      return (await q.get()).size;
+    }
+  };
+  const tt = db.collection('timetables');
+  const [reports, groupReports, hidden] = await Promise.all([
+    count(db.collection('reports').where('st', '==', 'p')),
+    count(db.collection('groupReports').where('st', '==', 'p')),
+    tt.where('h', '==', true).where('r', '==', false).get(),
+  ]);
+  let review = 0;
+  hidden.forEach((doc) => {
+    if (!doc.data().hr) review++;
+  });
+  return reports + groupReports + review;
+}
+
+window.addEventListener('pageshow', (e) => {
+  // 관리자 화면에서 처리하고 돌아왔다 → 바로 다시 센다
+  if (!e.persisted) return;
+  AdminTab._counted = 0;
+  AdminTab.refresh();
+});
 
 function arrowBackIcon() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

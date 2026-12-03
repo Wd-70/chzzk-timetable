@@ -2,7 +2,8 @@
 
 <https://chzzk-timetable.pages.dev>
 
-확장 팝업의 화면과 코드를 그대로 웹에서 돌린다. 환경마다 다른 부분만 `src/platform.js`에 있다.
+확장 팝업의 화면과 코드를 그대로 웹에서 돌린다. 환경마다 다른 부분만 `src/platform.js`에 있다
+(관리자 화면과 함께 쓰는 치지직 API 주소 · 저장소는 `src/platform-core.js`).
 
 | 확장 | 웹앱 |
 |---|---|
@@ -49,15 +50,27 @@
 - 공유 · 북마클릿 시작 처리는 `web/src/platform.js` 맨 끝에 둔다. 위쪽 `const`(ClipBar · ShareBanner)가 만들어지기 전에 부르면
   TDZ 오류로 앱 전체가 멈춘다
 
+## 관리자 화면 (`/admin`)
+
+확장의 `admin.html` · `admin.js` · `admin-service.js`를 그대로 쓰고, 웹에서만 `src/admin-web.js` · `admin-web.css`를 더한다.
+
+- 앱: 관리자 권한이 확인되면 하단에 '관리' 탭이 생긴다 (배지 = 검토함에서 기다리는 일 수). 누르면 `/admin`으로 넘어간다
+- 관리자 화면: 좁은 화면은 하단 탭 검토함 · 시간표 · 그룹 · ← 앱으로, 넓은 화면은 확장과 같은 위쪽 메뉴 + '앱으로'
+- 기록: 관리자 화면 전체가 한 칸. 탭끼리는 바꿔 쓰고 옆 패널 · 크게 보기만 쌓는다 → 뒤로 가기 = 창 닫기 → 앱.
+  '앱으로'는 앱의 '관리' 탭으로 들어왔으면(`sessionStorage ctt:adminFromApp`) 뒤로 가기, 아니면 첫 화면을 연다
+- 권한은 Firestore 규칙이 지킨다 (`/config/admins`의 `uids`). 웹앱 계정은 확장과 따로라 그 ID를 목록에 넣어야 한다.
+  권한 없음 화면에 이 기기 계정 ID와 복사 버튼이 나온다. 브라우저 데이터를 지우거나 다른 주소(preview)로 열면 계정이 다르다
+- FlareBridge 키가 없어 시간표를 지워도 올려 둔 이미지 파일은 남는다 (이미지까지 지우려면 PC 확장에서)
+
 ## 폴더
 
 ```
 web/
-├─ src/                 웹 전용 파일 (platform.js · web.css · sw.js · manifest · icons/ · _headers)
+├─ src/                 웹 전용 파일 (platform-core.js · platform.js · web.css · admin-web.js/.css · sw.js · manifest · icons/ · _headers)
 ├─ functions/api/chzzk/ 치지직 중계 — 허용한 4개 경로만, 엣지 캐시
 ├─ src/bm.js                북마클릿 본문 (북마크는 이 파일을 불러오기만 한다)
 ├─ functions/api/resolve.js 글 주소 → 이미지 (X syndication · 카페 글 API · naver.me만 읽음)
-├─ build.mjs            popup.html → index.html + 공용 모듈 복사 → dist/
+├─ build.mjs            popup.html → index.html, admin.html → admin.html(/admin) + 공용 모듈 복사 → dist/
 └─ wrangler.toml
 ```
 

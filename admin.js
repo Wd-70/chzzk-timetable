@@ -14,6 +14,8 @@
 
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
+  // 카페 등 외부 이미지는 다른 사이트에서 온 요청(Referer)을 막기도 한다 → 웹판(/admin)에서도 보이게 보내지 않는다
+  if (tag === 'img') node.referrerPolicy = 'no-referrer';
   for (const [key, value] of Object.entries(attrs || {})) {
     if (value === undefined || value === null || value === false) continue;
     if (key === 'class') node.className = value;
