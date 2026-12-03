@@ -10,6 +10,28 @@ service cloud.firestore {
                get(/databases/$(database)/documents/config/admins).data.uids;
     }
 
+    // 쓰기가 주어진 필드만 바꾸는가 (새 문서면 그 필드만 있는가)
+    function changesOnly(keys) {
+      return resource == null
+        ? request.resource.data.keys().hasOnly(keys)
+        : request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // 이번 주 현황 (meta/status) — 기기들이 이 문서 한 건만 읽고 새 정보를 안다 (timetable-status.js).
+    //   w: 주차별 · 채널별 공개 시간표 수 — 서버 함수가 없어 시간표를 올리고 지우는 사용자가 고친다
+    //   g: 그룹 변경 시각 — 관리자만
+    // 주차 칸은 8개까지 (기기는 4주만 쓰고 나머지는 지운다). 지우기는 막는다.
+    match /meta/{docId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null &&
+                               docId == 'status' &&
+                               request.resource.data.keys().hasOnly(['w', 'g']) &&
+                               request.resource.data.get('w', {}) is map &&
+                               request.resource.data.get('w', {}).size() <= 8 &&
+                               (changesOnly(['w']) || isAdmin());
+      allow delete: if false;
+    }
+
     match /config/{docId} {
       // 모든 인증된 사용자는 관리자 목록을 읽을 수 있다 (클라이언트 권한 체크용)
       allow read: if request.auth != null;

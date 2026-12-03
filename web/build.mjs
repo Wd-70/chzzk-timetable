@@ -20,7 +20,7 @@ const DIST = path.join(WEB, 'dist');
 
 const SHARED = [
   'popup.css', 'channel-search.css', 'image-fallback.css',
-  'firebase-config.js', 'utils.js', 'firebase-service.js',
+  'firebase-config.js', 'utils.js', 'timetable-status.js', 'firebase-service.js',
   'admin-config.js', 'image-host.js',
   'channel-search.js', 'image-fallback.js', 'popup-sheets.js', 'popup.js',
   'privacy.html',

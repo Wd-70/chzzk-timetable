@@ -25,7 +25,9 @@ importScripts(
   "firebase-sdk/firebase-firestore-compat.js",
   // 외부 사이트 등록 창의 채널 이름 검색을 중계한다 (페이지에서는 치지직 API가 CORS로 막힘)
   "platform.js",
-  "channel-search.js"
+  "channel-search.js",
+  // 이번 주 현황 (meta/status) — 라이브 화면 버튼 · 등록 창 표시를 문서 한 건으로
+  "timetable-status.js"
 );
 
 // Firebase 초기화 (service worker 전용 — enablePersistence 사용 안 함)
@@ -246,6 +248,13 @@ async function uploadExternalTimetableUseCase({
     await chrome.storage.local
       .remove(`timetables_${channelId}_${weekStart}`)
       .catch(() => {});
+    // 이번 주 현황 +1 (다른 기기들이 문서 한 건으로 새 시간표를 안다) · 라이브 버튼 보관본 지우기
+    await TimetableStatus.bump(channelId, weekStart, +1);
+    const top = (await chrome.storage.local.get(TOP_CACHE_KEY))[TOP_CACHE_KEY];
+    if (top?.[channelId]) {
+      delete top[channelId];
+      await chrome.storage.local.set({ [TOP_CACHE_KEY]: top }).catch(() => {});
+    }
     console.log("📤 외부 사이트 업로드 성공:", docRef.id);
     return { success: true, id: docRef.id };
   } catch (error) {
@@ -262,6 +271,11 @@ async function getWeekTimetableChannelsUseCase(channelIds, weekStart) {
     return { channels: [] };
   }
   try {
+    // 중복 등록을 막는 표시라 현황을 거의 새로(10초) 읽는다 — 문서 한 건으로 끝난다. 현황이 모르는 주차만 직접 조회
+    const status = isStatusTrackedWeek(weekStart) ? await TimetableStatus.get({ maxAge: 10 * 1000 }) : null;
+    if (status) {
+      return { channels: channelIds.filter((id) => TimetableStatus.countOf(status, id, weekStart) > 0) };
+    }
     const channels = await TimetableRepo.getChannelsWithTimetableForWeek(
       channelIds,
       weekStart
@@ -573,6 +587,16 @@ async function syncExternalUploadRegistration() {
 
 chrome.runtime.onStartup.addListener(syncExternalUploadRegistration);
 
+// 라이브 화면 버튼 보관본 (firebase-service.js의 TOP_TIMETABLE_CACHE_KEY와 같은 키)
+// 치지직에서 채널을 옮겨 다닐 때마다 묻던 것을 줄인다.
+// - '이번 주 현황'(timetable-status.js)으로: 0개면 묻지 않고 없음, 개수가 보관본과 같으면 1시간까지 그대로
+// - 현황을 못 읽으면 예전처럼 있으면 1시간, 없으면 15분
+// 관리자(설정 'adminCheck')는 1분 — 숨김 · 삭제가 바로 보이게. 이 기기에서 올리거나 지우면 그 채널 것을 지운다.
+const TOP_CACHE_KEY = "topTimetableCache";
+const TOP_TTL_HAS_MS = 60 * 60 * 1000;
+const TOP_TTL_NONE_MS = 15 * 60 * 1000;
+const TOP_TTL_ADMIN_MS = 60 * 1000;
+
 /**
  * 라이브 화면 인젝션 버튼용: 채널의 이번주 top 시간표
  */
@@ -583,22 +607,42 @@ async function getTopTimetableUseCase(channelId, weekStart, weekEnd) {
     weekStart = w.weekStart;
     weekEnd = w.weekEnd;
   }
+  let map = {};
+  let known = null; // 현황의 공개 시간표 수 (모르면 null)
+  try {
+    const stored = await chrome.storage.local.get([TOP_CACHE_KEY, "adminCheck"]);
+    map = stored[TOP_CACHE_KEY] || {};
+    const hit = map[channelId];
+    if (stored.adminCheck?.admin) {
+      if (hit && hit.ws === weekStart && Date.now() - hit.at < TOP_TTL_ADMIN_MS) return { timetable: hit.t };
+    } else {
+      known = TimetableStatus.countOf(await TimetableStatus.get(), channelId, weekStart);
+      if (known === 0) return { timetable: null };
+      const fresh =
+        hit && hit.ws === weekStart &&
+        (known !== null
+          ? hit.n === known && Date.now() - hit.at < TOP_TTL_HAS_MS
+          : Date.now() - hit.at < (hit.t ? TOP_TTL_HAS_MS : TOP_TTL_NONE_MS));
+      if (fresh) return { timetable: hit.t };
+    }
+  } catch {
+    // 보관본 없이 조회
+  }
   try {
     const top = await TimetableRepo.getTopVisibleByChannelAndWeek(
       channelId,
       weekStart,
       weekEnd
     );
-    if (!top) return { timetable: null };
     // 도메인 객체로 정규화 (UI가 알아야 할 필드만)
-    return {
-      timetable: {
-        id: top.id,
-        imageUrl: top.img,
-        likes: top.l || 0,
-        dislikes: top.d || 0,
-      },
-    };
+    const timetable = top
+      ? { id: top.id, imageUrl: top.img, likes: top.l || 0, dislikes: top.d || 0 }
+      : null;
+    const now = Date.now();
+    map[channelId] = { ws: weekStart, at: now, t: timetable, n: known };
+    for (const [id, v] of Object.entries(map)) if (now - v.at > 24 * 60 * 60 * 1000) delete map[id];
+    chrome.storage.local.set({ [TOP_CACHE_KEY]: map }).catch(() => {});
+    return { timetable };
   } catch (error) {
     console.error("❌ top 시간표 조회 실패:", error);
     return { timetable: null, error: error.message };

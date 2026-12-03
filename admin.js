@@ -267,7 +267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await ensureAuthenticated();
     const uid = auth.currentUser.uid;
 
-    if (!(await checkIsAdmin(uid))) {
+    if (!(await checkIsAdmin(uid, { fresh: true }))) {
       $('gateMessage').textContent = '접근 권한이 없어요';
       $('gateUid').textContent = uid;
       $('gateDenied').hidden = false;

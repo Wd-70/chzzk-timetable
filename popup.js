@@ -42,6 +42,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 관리자 링크는 URL 무관하게 항상 평가
     const currentUserId = getCurrentUserId();
     isAdminUser = !!(currentUserId && (await checkIsAdmin(currentUserId)));
+    setPreferFreshData(isAdminUser); // 관리자는 기기 보관본 대신 늘 최신 데이터 (firebase-service.js)
     document.getElementById('adminPageLink').hidden = !isAdminUser;
     document.getElementById('adminLinkSeparator').hidden = !isAdminUser;
     Platform.onAdminChecked?.(isAdminUser); // 웹앱: 하단 '관리' 탭
@@ -524,10 +525,12 @@ function getGroups() {
 // 그룹마다 Firestore 조회가 필요해 결과를 캐시한다. 멤버 구성이 바뀌면 다시 조회한다.
 // '있음'은 잘 바뀌지 않으니 길게, '없음'은 곧 등록될 수 있으니 짧게 보관한다.
 // 이번 주 '있음'은 주차가 바뀔 때까지 유효하다.
+// 정렬 순서일 뿐이라 일반 사용자는 넉넉히(이번 주 '없음' 2시간 · 등록된 적 '없음' 12시간),
+// 관리자는 최신에 가깝게(10분 · 1시간) 다시 확인한다. 이 기기에서 등록하면 그 그룹은 바로 다시 확인한다.
 const GROUP_STATUS_KEY = 'groupTimetableStatus';
 const GROUP_ANY_TTL_HAS_MS = 3 * 24 * 60 * 60 * 1000;
-const GROUP_ANY_TTL_NONE_MS = 60 * 60 * 1000;
-const GROUP_WEEK_TTL_NONE_MS = 30 * 60 * 1000;
+const groupAnyTtlNoneMs = () => (isAdminUser ? 60 * 60 * 1000 : 12 * 60 * 60 * 1000);
+const groupWeekTtlNoneMs = () => (isAdminUser ? 10 * 60 * 1000 : 2 * 60 * 60 * 1000);
 const TIER_THIS_WEEK = 2;
 const TIER_EVER = 1;
 const TIER_NONE = 0;
@@ -543,6 +546,12 @@ async function getGroupTimetableStatus(groups) {
   const ws = currentWeek.startCompact;
   const result = new Map();
   const next = {};
+  // 이번 주 유무는 '이번 주 현황' 한 건으로 바로 안다 (관리자는 직접 조회)
+  const status = isAdminUser ? null : await TimetableStatus.get();
+  const fromStatus = (g) => {
+    const counts = (g.channelIds || []).map((id) => TimetableStatus.countOf(status, id, ws));
+    return counts.includes(null) ? null : counts.some((n) => n > 0);
+  };
 
   await Promise.all(
     groups.map(async (g) => {
@@ -550,17 +559,22 @@ async function getGroupTimetableStatus(groups) {
       const hit = stored[g.id]?.k === k ? stored[g.id] : null;
       try {
         let week = hit?.week;
-        const weekValid =
-          week && week.ws === ws && (week.has || now - week.at < GROUP_WEEK_TTL_NONE_MS);
-        if (!weekValid) {
-          week = { ws, has: await hasAnyVisibleTimetable(g.channelIds, ws), at: now };
+        const known = status ? fromStatus(g) : null;
+        if (known !== null) {
+          week = { ws, has: known, at: now };
+        } else {
+          const weekValid =
+            week && week.ws === ws && (week.has || now - week.at < groupWeekTtlNoneMs());
+          if (!weekValid) {
+            week = { ws, has: await hasAnyVisibleTimetable(g.channelIds, ws), at: now };
+          }
         }
 
         let any = hit?.any;
         if (week.has) {
           any = { has: true, at: now }; // 이번 주에 있으면 '등록된 적 있음'도 참
         } else {
-          const ttl = any?.has ? GROUP_ANY_TTL_HAS_MS : GROUP_ANY_TTL_NONE_MS;
+          const ttl = any?.has ? GROUP_ANY_TTL_HAS_MS : groupAnyTtlNoneMs();
           if (!any || now - any.at >= ttl) {
             any = { has: await hasAnyVisibleTimetable(g.channelIds), at: now };
           }
@@ -858,13 +872,61 @@ function centerActiveMember(row, { smooth = true } = {}) {
 
 const presenceCache = new Map(); // `${weekStart}:${channelId}` → boolean
 
-/** 주어진 채널 중 그 주에 시간표가 있는 채널 (캐시 우선, 없는 것만 조회) */
+// 팝업을 열 때마다 최근 본 채널 · 그룹 멤버를 다시 묻지 않도록 기기에 보관한다 (관리자는 열 때마다 새로).
+// '있음'은 6시간, '없음'은 곧 등록될 수 있어 1시간. 하루 지난 것은 버린다.
+const PRESENCE_KEY = 'timetablePresence';
+const PRESENCE_TTL_HAS_MS = 6 * 60 * 60 * 1000;
+const PRESENCE_TTL_NONE_MS = 60 * 60 * 1000;
+let presenceLoaded = null;
+
+function loadStoredPresence() {
+  if (!presenceLoaded) {
+    presenceLoaded = (async () => {
+      if (isAdminUser) return;
+      try {
+        const stored = (await AppStorage.get(PRESENCE_KEY))[PRESENCE_KEY] || {};
+        const now = Date.now();
+        for (const [k, v] of Object.entries(stored)) {
+          if (!presenceCache.has(k) && now - v.at < (v.h ? PRESENCE_TTL_HAS_MS : PRESENCE_TTL_NONE_MS)) presenceCache.set(k, v.h);
+        }
+      } catch {
+        // 보관본 없이 조회
+      }
+    })();
+  }
+  return presenceLoaded;
+}
+
+/** 새로 알아낸 유무를 보관본에 더한다 */
+async function storePresence(entries) {
+  if (isAdminUser || !entries.length) return;
+  try {
+    const stored = (await AppStorage.get(PRESENCE_KEY))[PRESENCE_KEY] || {};
+    const now = Date.now();
+    for (const [k, h] of entries) stored[k] = { h, at: now };
+    for (const [k, v] of Object.entries(stored)) if (now - v.at > 24 * 60 * 60 * 1000) delete stored[k];
+    await AppStorage.set({ [PRESENCE_KEY]: stored });
+  } catch {
+    // 보관 못 해도 화면은 그대로
+  }
+}
+
+/** 주어진 채널 중 그 주에 시간표가 있는 채널 ('이번 주 현황' 우선 → 보관본 → 없는 것만 조회) */
 async function timetablePresence(channelIds, weekStart) {
+  if (!isAdminUser) {
+    const status = await TimetableStatus.get();
+    if (status && isStatusTrackedWeek(weekStart)) {
+      return new Set(channelIds.filter((id) => TimetableStatus.countOf(status, id, weekStart) > 0));
+    }
+  }
+  await loadStoredPresence();
   const missing = [...new Set(channelIds)].filter((id) => !presenceCache.has(`${weekStart}:${id}`));
   if (missing.length) {
     try {
       const found = await channelsWithVisibleTimetable(missing, weekStart);
-      missing.forEach((id) => presenceCache.set(`${weekStart}:${id}`, found.has(id)));
+      const fresh = missing.map((id) => [`${weekStart}:${id}`, found.has(id)]);
+      fresh.forEach(([k, h]) => presenceCache.set(k, h));
+      storePresence(fresh);
     } catch (error) {
       console.warn('시간표 유무 조회 실패:', error);
     }
@@ -921,7 +983,10 @@ async function loadTimetables() {
     timetables = result;
     const known = presenceCache.get(`${weekStart}:${channelId}`);
     presenceCache.set(`${weekStart}:${channelId}`, result.length > 0);
-    if (known !== result.length > 0) markGroupRings();
+    if (known !== result.length > 0) {
+      storePresence([[`${weekStart}:${channelId}`, result.length > 0]]);
+      markGroupRings();
+    }
   } catch (error) {
     console.error('시간표 로드 오류:', error);
     timetables = [];

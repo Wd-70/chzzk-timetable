@@ -6,6 +6,37 @@
 // 함께 들어 있으므로 clear()로 전체를 비우면 안 된다.
 const CACHE_KEY_PREFIXES = ['timetables_', 'user_votes_'];
 
+// ============================================================
+// 읽기 횟수 줄이기 — Firestore 무료 한도는 하루 읽기 5만 건이라, 자주 바뀌지 않는 것은 기기에 보관해 둔다.
+// 언제 다시 읽을지는 '이번 주 현황'(timetable-status.js, 문서 1건)으로 안다 → 새 정보는 바로, 그대로면 보관본.
+//   - 그룹 목록: 현황의 그룹 변경 시각(g)이 같으면 하루까지 그대로 (현황을 못 읽으면 6시간)
+//   - 채널 · 주차별 시간표: 현황의 개수가 보관본과 같으면 그대로 (좋아요 수 때문에 있으면 1시간까지)
+//     현황이 모르는 주차는 예전처럼: 있으면 1시간, 없으면 지난 주차 6시간 · 이번 주 이후 10분
+//   - 라이브 화면 버튼(background.js): 채널별 이번 주 대표 시간표
+// 관리자는 늘 최신을 봐야 하므로 보관본을 쓰지 않는다 — popup.js가 관리자 확인 뒤 setPreferFreshData(true)
+// ============================================================
+let preferFreshData = false;
+
+function setPreferFreshData(on) {
+  preferFreshData = !!on;
+}
+
+const GROUPS_CACHE_KEY = 'streamerGroupsCache';
+const GROUPS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const GROUPS_CACHE_MAX_MS = 24 * 60 * 60 * 1000; // 현황으로 확인될 때의 상한
+const TIMETABLES_TTL_MS = 60 * 60 * 1000;
+const TIMETABLES_EMPTY_PAST_TTL_MS = 6 * 60 * 60 * 1000;
+const TIMETABLES_EMPTY_TTL_MS = 10 * 60 * 1000;
+// background.js의 라이브 화면 버튼 보관본 — 시간표를 올리거나 지우면 그 채널 것을 지운다
+const TOP_TIMETABLE_CACHE_KEY = 'topTimetableCache';
+
+async function forgetTopTimetable(channelId) {
+  const map = (await AppStorage.get(TOP_TIMETABLE_CACHE_KEY))[TOP_TIMETABLE_CACHE_KEY];
+  if (!map) return;
+  if (channelId) delete map[channelId];
+  await (channelId ? AppStorage.set({ [TOP_TIMETABLE_CACHE_KEY]: map }) : AppStorage.remove(TOP_TIMETABLE_CACHE_KEY));
+}
+
 /**
  * 시간표/투표 캐시만 선택적으로 무효화한다.
  * (과거 chrome.storage.local.clear()를 쓰다가 외부 업로드 설정과 채널 목록이
@@ -55,14 +86,27 @@ async function ensureAuthenticated() {
  * @returns {Promise<Array>}
  */
 async function getTimetables(channelId, weekStartCompact) {
-  // 캐시 확인
-  // 빈 결과는 캐시를 신뢰하지 않음 (다른 사용자가 등록했을 때 즉시 반영되게)
+  // 보관본: 있으면 1시간. 없으면 지난 주차는 6시간, 이번 주 이후는 다른 사람이 곧 올릴 수 있어 10분만 (관리자는 늘 새로)
   const cacheKey = `timetables_${channelId}_${weekStartCompact}`;
-  const cached = await getCache(cacheKey, 60 * 60 * 1000); // 1시간 캐시
-
-  if (cached && cached.length > 0) {
-    console.log('📦 캐시에서 시간표 로드:', cached.length, '개');
-    return cached;
+  const status = await TimetableStatus.get();
+  const known = TimetableStatus.countOf(status, channelId, weekStartCompact); // null: 현황이 모르는 주차
+  if (!preferFreshData) {
+    const hit = (await AppStorage.get(cacheKey))[cacheKey];
+    if (hit && Array.isArray(hit.data)) {
+      const age = Date.now() - hit.timestamp;
+      let fresh;
+      if (known !== null) {
+        // 현황과 개수가 같으면 새로 올라오거나 내려간 것이 없다
+        fresh = hit.data.length === Math.min(known, 20) && age < (hit.data.length > 0 ? TIMETABLES_TTL_MS : GROUPS_CACHE_MAX_MS);
+      } else {
+        const isPast = weekStartCompact < getCurrentWeek().startCompact;
+        fresh = age < (hit.data.length > 0 ? TIMETABLES_TTL_MS : isPast ? TIMETABLES_EMPTY_PAST_TTL_MS : TIMETABLES_EMPTY_TTL_MS);
+      }
+      if (fresh) {
+        console.log('📦 캐시에서 시간표 로드:', hit.data.length, '개');
+        return hit.data;
+      }
+    }
   }
 
   console.log('🔍 Firestore에서 시간표 조회...');
@@ -88,6 +132,11 @@ async function getTimetables(channelId, weekStartCompact) {
   });
 
   console.log('✅ 시간표 조회 완료:', timetables.length, '개');
+
+  // 자가 보정: 현황 숫자가 실제와 다르면 바로잡는다 (예전 버전 확장이 올린 것 등)
+  if (known !== null && known !== timetables.length && !(timetables.length >= 20 && known >= 20)) {
+    TimetableStatus.setCount(channelId, weekStartCompact, timetables.length);
+  }
 
   // 캐시 저장
   await setCache(cacheKey, timetables);
@@ -139,6 +188,8 @@ async function createTimetable(channelId, imageUrl, weekStartCompact, weekEndCom
   // 캐시 무효화
   const cacheKey = `timetables_${channelId}_${ws}`;
   await AppStorage.remove(cacheKey);
+  await forgetTopTimetable(channelId);
+  await TimetableStatus.bump(channelId, ws, +1);
 
   return docRef.id;
 }
@@ -196,7 +247,8 @@ async function vote(timetableId, voteType) {
 
   console.log('👍 투표 중...', voteType, timetableId);
 
-  await db.runTransaction(async (transaction) => {
+  // 투표로 자동 숨김이 켜지거나 꺼지면 이번 주 현황의 개수도 바뀐다
+  const hideChange = await db.runTransaction(async (transaction) => {
     const voteRef = db.collection('votes').doc(voteId);
     const timetableRef = db.collection('timetables').doc(timetableId);
 
@@ -222,7 +274,7 @@ async function vote(timetableId, voteType) {
         transaction.delete(voteRef);
         transaction.update(timetableRef, { l: likes, d: dislikes });
         console.log('✅ 투표 취소:', voteType);
-        return;
+        return null;
       }
     }
 
@@ -241,7 +293,12 @@ async function vote(timetableId, voteType) {
     });
 
     console.log('✅ 투표 완료:', voteType, `좋아요:${likes} 싫어요:${dislikes}`);
+    const wasHidden = !!timetableData.h;
+    if (timetableData.r || wasHidden === shouldHide) return null;
+    return { ch: timetableData.ch, ws: timetableData.ws, delta: shouldHide ? -1 : +1 };
   });
+
+  if (hideChange) await TimetableStatus.bump(hideChange.ch, hideChange.ws, hideChange.delta);
 
   // 캐시 무효화 (투표 기록 + 시간표 데이터)
   await clearTimetableCaches();
@@ -259,7 +316,7 @@ async function deleteTimetable(timetableId) {
 
   console.log('🗑️ 시간표 삭제 중...', timetableId);
 
-  await db.runTransaction(async (transaction) => {
+  const removed = await db.runTransaction(async (transaction) => {
     const timetableRef = db.collection('timetables').doc(timetableId);
     const timetableDoc = await transaction.get(timetableRef);
 
@@ -278,10 +335,15 @@ async function deleteTimetable(timetableId) {
     transaction.update(timetableRef, { r: true });
 
     console.log('✅ 시간표 삭제 완료 (r=true)');
+    // 보이던 시간표였으면 이번 주 현황에서 하나 뺀다
+    return !timetableData.h && !timetableData.r ? { ch: timetableData.ch, ws: timetableData.ws } : null;
   });
+
+  if (removed) await TimetableStatus.bump(removed.ch, removed.ws, -1);
 
   // 캐시 무효화
   await clearTimetableCaches();
+  await forgetTopTimetable(null);
 }
 
 /**
@@ -422,16 +484,39 @@ async function incrementViewCount(timetableId) {
  * @returns {Promise<Array>} 그룹 목록
  */
 async function getStreamerGroups() {
+  // 보관본 6시간 (팝업을 열 때마다 그룹 수만큼 읽던 것) — 관리자는 늘 새로
+  let stored = null;
+  try {
+    stored = (await AppStorage.get(GROUPS_CACHE_KEY))[GROUPS_CACHE_KEY] || null;
+  } catch {
+    // 저장소를 못 쓰면 바로 조회
+  }
+  const status = preferFreshData ? null : await TimetableStatus.get();
+  if (!preferFreshData && stored && Array.isArray(stored.groups)) {
+    const age = Date.now() - stored.at;
+    // 현황을 읽었으면: 그룹 변경 시각이 같을 때만 (새로 고친 것은 바로 반영). 못 읽었으면 6시간
+    const fresh = status ? stored.g === status.g && age < GROUPS_CACHE_MAX_MS : age < GROUPS_CACHE_TTL_MS;
+    if (fresh) return stored.groups;
+  }
   try {
     const snapshot = await db.collection('streamerGroups').get();
-    return snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    }));
+    // 화면에 쓰는 것만 보관한다 (createdAt 같은 Timestamp는 저장소에 그대로 못 넣는다)
+    const groups = snapshot.docs.map((doc) => {
+      const d = doc.data();
+      return { id: doc.id, name: d.name || '', channelIds: Array.isArray(d.channelIds) ? d.channelIds : [] };
+    });
+    const g = (status || (await TimetableStatus.get()))?.g;
+    AppStorage.set({ [GROUPS_CACHE_KEY]: { at: Date.now(), g, groups } }).catch(() => {});
+    return groups;
   } catch (error) {
     console.error('❌ 그룹 목록 가져오기 실패:', error);
-    return [];
+    return stored?.groups || []; // 오래됐어도 없는 것보다 낫다
   }
+}
+
+/** 관리자가 그룹을 고치면 그 기기의 그룹 보관본을 지운다 (admin-service.js) */
+async function clearStreamerGroupsCache() {
+  await AppStorage.remove(GROUPS_CACHE_KEY);
 }
 
 // ============================================================

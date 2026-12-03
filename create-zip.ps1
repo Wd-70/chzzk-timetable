@@ -35,7 +35,7 @@ $files = @(
     "image-host.js",
     "platform.js", "utils.js", "image-fallback.js", "image-fallback.css",
     "qrcode-generator.js",
-    "firebase-config.js", "firebase-service.js",
+    "firebase-config.js", "firebase-service.js", "timetable-status.js",
     "privacy.html"
 )
 

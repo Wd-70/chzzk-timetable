@@ -47,8 +47,9 @@ const AdminRepository = {
       const data = doc.data() || {};
       return Array.isArray(data.uids) ? data.uids : [];
     } catch (error) {
+      // 빈 목록으로 돌려주면 '관리자 아님'으로 보관돼 버린다 → 실패는 실패로 알린다
       console.error("AdminRepository: 관리자 목록 조회 실패:", error);
-      return [];
+      throw error;
     }
   },
 };
@@ -73,15 +74,38 @@ function getAdminUids() {
   return _adminUidsPromise;
 }
 
+// 확인 결과 보관 (AppStorage 'adminCheck' = { uid, admin, at })
+// - 관리자 아님: 6시간 동안 다시 묻지 않는다 (팝업을 열 때마다 1건씩 읽던 것)
+// - 관리자: 보관본을 믿지 않고 매번 확인한다 (권한이 빠지면 바로 반영)
+// - 관리자 화면(admin.js)은 늘 새로 확인하고 결과를 보관한다 → 새로 추가된 관리자는 관리자 화면을 한 번 열면 바로 반영
+// background.js도 이 값으로 관리자에게는 보관본을 짧게 쓴다.
+const ADMIN_CHECK_KEY = "adminCheck";
+const ADMIN_CHECK_NEGATIVE_TTL_MS = 6 * 60 * 60 * 1000;
+
 /**
  * 관리자 권한 확인 (단일 진입점)
  * @param {string} uid
+ * @param {{fresh?: boolean}} [options] fresh: 보관본을 쓰지 않는다
  * @returns {Promise<boolean>}
  */
-async function checkIsAdmin(uid) {
+async function checkIsAdmin(uid, { fresh = false } = {}) {
+  if (!uid) return false;
+  const hasStore = typeof AppStorage !== "undefined";
+  if (!fresh && hasStore) {
+    try {
+      const hit = (await AppStorage.get(ADMIN_CHECK_KEY))[ADMIN_CHECK_KEY];
+      if (hit && hit.uid === uid && hit.admin === false && Date.now() - hit.at < ADMIN_CHECK_NEGATIVE_TTL_MS) {
+        return false;
+      }
+    } catch {
+      // 저장소를 못 쓰면 바로 확인
+    }
+  }
   try {
     const uids = await getAdminUids();
-    return AdminPolicy.isAdmin(uid, uids);
+    const admin = AdminPolicy.isAdmin(uid, uids);
+    if (hasStore) AppStorage.set({ [ADMIN_CHECK_KEY]: { uid, admin, at: Date.now() } }).catch(() => {});
+    return admin;
   } catch (error) {
     console.error("checkIsAdmin 실패:", error);
     return false;

@@ -12,6 +12,12 @@
 
 const TIMETABLE_STATES = ['active', 'hidden', 'removed'];
 
+/** 그룹을 고친 뒤: 이 기기의 그룹 보관본을 지우고, 이번 주 현황에 그룹 변경 시각을 적어 다른 기기도 다시 읽게 한다 */
+async function groupsChanged() {
+  await clearStreamerGroupsCache();
+  await TimetableStatus.markGroupsChanged();
+}
+
 /** 문서 → 화면용 시간표 (hr: 관리자가 숨김을 확인했는지) */
 function toAdminTimetable(doc) {
   const data = doc.data();
@@ -140,6 +146,26 @@ const AdminData = {
   async setFields(timetableId, fields) {
     await ensureAuthenticated();
     await db.collection('timetables').doc(timetableId).update(fields);
+    // 숨김 · 삭제 · 복구는 공개 개수가 바뀐다 → 이번 주 현황을 실제 개수로 맞춘다
+    if ('h' in fields || 'r' in fields) await AdminData.syncStatus(timetableId);
+  },
+
+  /**
+   * 그 시간표의 채널 · 주차 공개 개수를 세어 이번 주 현황(timetable-status.js)에 적는다.
+   * 관리자 작업은 앞뒤 상태가 여러 갈래라 ±1 대신 다시 센다 (현황이 지켜보는 주차만).
+   */
+  async syncStatus(timetableId) {
+    try {
+      const snap = await db.collection('timetables').doc(timetableId).get();
+      const d = snap.data();
+      if (!d || !isStatusTrackedWeek(d.ws)) return;
+      const n = await countQuery(
+        db.collection('timetables').where('ch', '==', d.ch).where('ws', '==', d.ws).where('h', '==', false).where('r', '==', false)
+      );
+      await TimetableStatus.setCount(d.ch, d.ws, n);
+    } catch (error) {
+      console.warn('이번 주 현황 맞추기 실패:', error);
+    }
   },
 
   /** 관리자가 숨김 — 직접 숨긴 것은 검토함에 올리지 않는다 */
@@ -236,6 +262,7 @@ const AdminData = {
       batch.update(db.collection('timetables').doc(timetableId), { r: true });
     }
     await batch.commit();
+    if (accept && timetableId) await AdminData.syncStatus(timetableId);
   },
 
   /** resolveReports 되돌리기 */
@@ -249,6 +276,7 @@ const AdminData = {
       batch.update(db.collection('timetables').doc(timetableId), { r: false });
     }
     await batch.commit();
+    if (wasAccepted && timetableId) await AdminData.syncStatus(timetableId);
   },
 
   // ==========================================================
@@ -270,6 +298,7 @@ const AdminData = {
       channelIds,
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
     });
+    await groupsChanged();
     return ref.id;
   },
 
@@ -280,11 +309,13 @@ const AdminData = {
       channelIds,
       updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
     });
+    await groupsChanged();
   },
 
   async deleteGroup(groupId) {
     await ensureAuthenticated();
     await db.collection('streamerGroups').doc(groupId).delete();
+    await groupsChanged();
   },
 
   /** 이번 주(또는 주어진 주차)에 공개 시간표가 있는 채널 집합 — 쿼리 1회 */
@@ -342,7 +373,7 @@ const AdminData = {
     const groups = db.collection('streamerGroups');
     const now = firebase.firestore.FieldValue.serverTimestamp();
 
-    return db.runTransaction(async (tx) => {
+    const applied = await db.runTransaction(async (tx) => {
       const reportSnap = await tx.get(reportRef);
       if (!reportSnap.exists) throw new Error('제보를 찾을 수 없습니다.');
       const r = reportSnap.data();
@@ -393,5 +424,7 @@ const AdminData = {
       tx.update(reportRef, { st: 'a', ht: Date.now() });
       return result;
     });
+    await groupsChanged();
+    return applied;
   },
 };
