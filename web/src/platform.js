@@ -13,6 +13,7 @@
 //     목록으로 돌아오면 스크롤 · 펼친 그룹이 그대로 (아래 '화면 기록' 참고)
 //   - 하단 탭: 홈(/) · 그룹(/groups) · 더보기(/more) — 선택 화면을 셋으로 나눠 보여 준다 (아래 '하단 탭')
 //     관리자면 '관리' 탭이 하나 더 생기고, 누르면 관리자 화면(/admin — admin-web.js)으로 간다
+//   - 확장 안내: 웹으로만 알게 된 사람에게 PC 확장을 알린다 (더보기 줄 · PC 크롬 계열이면 홈 카드, 아래 '확장 프로그램 안내')
 //
 // 공용 모듈보다 먼저 불러와야 한다. (화면 코드는 함수 안에서만 DOM을 만진다)
 // chzzkApiUrl · AppStorage는 관리자 화면(/admin)도 쓰므로 platform-core.js에 있다 (이 파일보다 먼저 불러온다).
@@ -444,7 +445,7 @@ const Platform = {
   afterPicker() {
     Tabs.apply();
     ShareBanner.render(PendingShare.get());
-    InstallCard.render();
+    InstallCard.render().then(() => ExtensionCard.render()); // 설치 카드를 정한 뒤에
     ClipButton.render();
     Clip.autoCheck();
   },
@@ -718,7 +719,8 @@ function buildMoreSection() {
   const main = el('div', 'web-more-group');
   main.append(
     row('내 계정', '이 기기의 계정 ID · 새 계정 만들기', () => document.getElementById('backupCodeLink')?.click()),
-    row('카페 글 바로 등록', '크롬에서 보던 카페 글의 시간표를 북마크 하나로 등록', () => openBookmarkletSheet())
+    row('카페 글 바로 등록', '크롬에서 보던 카페 글의 시간표를 북마크 하나로 등록', () => openBookmarkletSheet()),
+    row('PC 확장 프로그램', '치지직 방송 화면의 시간표 버튼 · 보던 사이트에서 바로 등록', () => openExtensionSheet())
   );
   if (!isStandalone()) {
     main.append(
@@ -932,10 +934,12 @@ const InstallCard = {
     const seq = ++this._seq;
     this.remove();
     if (isStandalone() || document.getElementById('pickerView')?.hidden) return;
+    if (canInstallExtension()) return; // PC 크롬 계열: 확장 안내 카드가 대신 나온다
     if (!deferredInstall && !isIOS()) return;
     if ((await AppStorage.get(INSTALL_DISMISS_KEY))[INSTALL_DISMISS_KEY]) return;
     if (seq !== this._seq) return;
     this.remove();
+    ExtensionCard.remove(); // 휴대폰: 설치 카드가 먼저
 
     const card = el('div', 'web-install');
     card.id = 'webInstallCard';
@@ -962,8 +966,128 @@ const InstallCard = {
     close.type = 'button';
     close.title = '닫기';
     close.appendChild(iconEl('i-x'));
+    close.addEventListener('click', async () => {
+      await AppStorage.set({ [INSTALL_DISMISS_KEY]: true });
+      this.remove();
+      ExtensionCard.render(); // 휴대폰: 설치 카드를 닫으면 그 자리에 확장 안내
+    });
+    card.append(mark, text, go, close);
+    document.getElementById('pickerView')?.appendChild(card);
+  },
+};
+
+// ============================================================
+// 확장 프로그램 안내 — 웹으로만 알게 된 사람에게 PC 확장을 알린다
+// - 더보기 'PC 확장 프로그램' → 안내 시트 (PC: 스토어에서 설치 / 휴대폰: 링크를 PC로 보내기)
+// - 홈 카드 (닫으면 다시 안 나온다). 확장이 이미 깔려 있는지는 웹에서 알 수 없어 닫기로 정한다
+//   - PC 크롬 · 엣지 · 웨일 등: '홈 화면에 추가' 카드 대신 이 카드
+//   - 휴대폰: PC용이 있다는 것만 알린다. '홈 화면에 추가' 카드가 먼저 — 그 카드가 없을 때만(설치했거나 닫았을 때) 나온다
+// ============================================================
+
+const EXTENSION_STORE_URL = 'https://chromewebstore.google.com/detail/fdgbmhjmbnkjglcmadmplknciafcakah';
+const EXT_CARD_DISMISS_KEY = 'extensionCardDismissed';
+
+const isMobileDevice = () => isIOS() || /android|mobile/i.test(navigator.userAgent);
+/** 크롬 웹 스토어 확장을 설치할 수 있는 브라우저 (크롬 · 엣지 · 웨일 · 오페라 등 PC) */
+const canInstallExtension = () => !isMobileDevice() && /Chrome\//.test(navigator.userAgent);
+
+function puzzleIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'ic');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute(
+    'd',
+    'M19.44 7.85c-.05.32.06.65.29.88l1.57 1.57a2.4 2.4 0 0 1 0 3.4l-1.61 1.62a.98.98 0 0 1-.84.27c-.47-.07-.8-.48-.97-.92a2.5 2.5 0 1 0-3.21 3.21c.45.17.85.5.92.97a.98.98 0 0 1-.27.84l-1.61 1.61a2.4 2.4 0 0 1-3.41 0l-1.57-1.57a1.03 1.03 0 0 0-.87-.29c-.5.07-.84.5-1.02.97a2.5 2.5 0 1 1-3.24-3.24c.47-.18.9-.53.97-1.02a1.03 1.03 0 0 0-.29-.87L2.7 13.7a2.4 2.4 0 0 1 0-3.4l1.53-1.53c.24-.24.58-.35.91-.3.52.08.88.53 1.08 1.01a2.5 2.5 0 1 0 3.26-3.26c-.48-.2-.93-.56-1.01-1.07-.05-.34.06-.68.3-.92l1.53-1.53a2.4 2.4 0 0 1 3.4 0l1.57 1.57c.23.23.56.34.88.29.49-.07.84-.5 1.02-.97a2.5 2.5 0 1 1 3.24 3.24c-.47.18-.9.53-.97 1.02Z'
+  );
+  svg.appendChild(path);
+  return svg;
+}
+
+function openExtensionSheet() {
+  const pc = canInstallExtension();
+  const body = el('div', 'web-ext');
+  body.appendChild(
+    el('p', 'web-ext-lead', 'PC 크롬 · 엣지 · 웨일에 설치하는 확장 프로그램이에요. 이 웹과 같은 시간표를 쓰고, PC에서 더 편한 기능이 있어요.')
+  );
+  const list = el('ul', 'web-ext-list');
+  for (const [title, desc] of [
+    ['방송 화면에 시간표 버튼', '치지직 라이브 화면에 생기는 버튼으로 이번 주 시간표를 바로 크게'],
+    ['지금 보는 채널을 알아서', '채널 · 라이브 · 다시보기 화면에서 확장 아이콘을 누르면 그 채널 시간표가 바로 열려요. 다시보기는 방송한 주로'],
+    ['보던 사이트에서 바로 등록', '카페 · X · 블로그의 시간표 이미지를 Alt+클릭이나 우클릭으로'],
+  ]) {
+    const li = el('li');
+    li.append(el('strong', '', title), el('span', '', desc));
+    list.appendChild(li);
+  }
+  body.appendChild(list);
+
+  const actions = el('div', 'web-ext-actions');
+  const store = el('a', pc ? 'btn btn-accent' : 'btn btn-ghost', pc ? 'Chrome 웹 스토어에서 설치' : '스토어 페이지 보기');
+  store.href = EXTENSION_STORE_URL;
+  store.target = '_blank';
+  store.rel = 'noopener';
+  if (pc) {
+    actions.appendChild(store);
+  } else {
+    // 휴대폰 브라우저에는 확장을 설치할 수 없다 → PC로 링크 보내기
+    const send = el('button', 'btn btn-accent', navigator.share ? 'PC로 링크 보내기' : '링크 복사');
+    send.type = 'button';
+    send.addEventListener('click', async () => {
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: '치지직 시간표 확장 프로그램', url: EXTENSION_STORE_URL });
+          return;
+        } catch (error) {
+          if (error?.name === 'AbortError') return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(EXTENSION_STORE_URL);
+        showToast('링크를 복사했어요. PC에서 열어 주세요.');
+      } catch {
+        showToast(EXTENSION_STORE_URL, { duration: 6000 });
+      }
+    });
+    actions.append(send, store);
+    body.appendChild(el('p', 'web-ext-note', '휴대폰 브라우저에는 설치할 수 없어요. 링크를 PC로 보내 열어 주세요.'));
+  }
+  body.appendChild(actions);
+  body.appendChild(el('p', 'web-ext-note', '확장과 이 웹은 기기마다 계정이 따로라, 최근 본 채널은 옮겨지지 않아요.'));
+  Sheet.open('PC 확장 프로그램', body);
+}
+
+const ExtensionCard = {
+  remove() {
+    document.getElementById('webExtCard')?.remove();
+  },
+  async render() {
+    this.remove();
+    if (document.getElementById('pickerView')?.hidden) return;
+    const pc = canInstallExtension();
+    if (!pc && (isMobileDevice() ? document.getElementById('webInstallCard') : true)) return; // 휴대폰은 설치 카드가 먼저, PC 사파리 등은 안 띄움
+    if ((await AppStorage.get(EXT_CARD_DISMISS_KEY))[EXT_CARD_DISMISS_KEY]) return;
+    this.remove();
+    if (!pc && document.getElementById('webInstallCard')) return;
+
+    const card = el('div', 'web-install web-ext-card');
+    card.id = 'webExtCard';
+    const mark = el('span', 'web-install-mark');
+    mark.appendChild(puzzleIcon());
+    const text = el('div', 'web-install-text');
+    text.append(
+      el('strong', '', pc ? 'PC에서는 확장 프로그램으로 더 편하게' : 'PC에서 쓰는 확장 프로그램도 있어요'),
+      el('span', '', '치지직 방송 화면의 시간표 버튼 · 보던 사이트에서 바로 등록')
+    );
+    const go = el('button', 'btn btn-accent btn-sm', '알아보기');
+    go.type = 'button';
+    go.addEventListener('click', () => openExtensionSheet());
+    const close = el('button', 'icon-btn icon-btn-sm');
+    close.type = 'button';
+    close.title = '닫기';
+    close.appendChild(iconEl('i-x'));
     close.addEventListener('click', () => {
-      AppStorage.set({ [INSTALL_DISMISS_KEY]: true });
+      AppStorage.set({ [EXT_CARD_DISMISS_KEY]: true });
       this.remove();
     });
     card.append(mark, text, go, close);

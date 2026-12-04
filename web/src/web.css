@@ -268,6 +268,65 @@ button.web-banner-zoom {
   margin-top: 8px;
 }
 
+/* ---------- 확장 프로그램 안내 ---------- */
+.web-ext {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+
+.web-ext-lead {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+
+.web-ext-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.web-ext-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.web-ext-list strong {
+  font-size: 13.5px;
+}
+
+.web-ext-list span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.web-ext-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.web-ext-actions .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.web-ext-note {
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
 /* ---------- 홈 화면에 추가 ---------- */
 .web-install {
   display: flex;
@@ -629,6 +688,7 @@ button.web-banner-link {
 .is-web[data-tab='groups'] #recentSection,
 .is-web[data-tab='groups'] #webShareBanner,
 .is-web[data-tab='groups'] #webInstallCard,
+.is-web[data-tab='groups'] #webExtCard,
 .is-web[data-tab='more'] #pickerView > :not(#webMoreSection),
 .is-web:not([data-tab='more']) #webMoreSection {
   display: none !important;
